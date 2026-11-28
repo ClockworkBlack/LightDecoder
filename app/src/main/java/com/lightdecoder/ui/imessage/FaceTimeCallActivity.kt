@@ -176,6 +176,7 @@ class FaceTimeCallActivity : AppCompatActivity() {
         binding.remoteVideo.surfaceTextureListener = remoteListener
         binding.localPreview.surfaceTextureListener = previewListener
         setUpRemoteGestures()
+        binding.root.addOnLayoutChangeListener(windowResized)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = stepBack()
@@ -543,21 +544,23 @@ class FaceTimeCallActivity : AppCompatActivity() {
         val address = Handles.display(call.peer)
         // The other side's picture, or this phone's own camera, makes it a screen of pictures.
         val pictures = call.joined && media.remoteVideo
+        // A placed video call that rings: the user's own picture over all of the screen, as on an iPhone.
+        val calling = callingPreview(call, media)
         Avatars.bind(binding.avatar, name, call.peer, "", call.photo?.takeIf { DirectPaths.isAllowed(it, DirectPaths.forApp(this)) }?.let(::File))
         binding.name.text = name
         binding.detail.text = address
-        binding.detail.visibility = if (address != name && !pictures) View.VISIBLE else View.GONE
+        binding.detail.visibility = if (address != name && !pictures && !calling) View.VISIBLE else View.GONE
         binding.remoteVideo.contentDescription = getString(R.string.facetime_remote_video, name)
 
         binding.backdrop.visibility = if (pictures) View.GONE else View.VISIBLE
         binding.scrimTop.visibility = if (pictures) View.VISIBLE else View.GONE
         binding.scrimBottom.visibility = binding.scrimTop.visibility
-        binding.avatar.visibility = if (pictures) View.GONE else View.VISIBLE
-        (binding.info.layoutParams as FrameLayout.LayoutParams).topMargin = dp(if (pictures) 14 else 96)
+        binding.avatar.visibility = if (pictures || calling) View.GONE else View.VISIBLE
+        (binding.info.layoutParams as FrameLayout.LayoutParams).topMargin = dp(if (pictures) 14 else if (calling) 48 else 96)
         binding.info.requestLayout()
         binding.name.textSize = if (pictures) 20f else 30f
         // Always there (its Surface is ready before the camera starts), seen only with the camera on.
-        binding.previewCard.alpha = if (call.joined && media.cameraOn) 1f else 0f
+        binding.previewCard.alpha = if ((call.joined && media.cameraOn) || calling) 1f else 0f
         if (pictures) {
             fitRemote()
         } else if (remoteZoom.isZoomed || remoteZoom.fill != null || textureTurn != null || zoomFor != null) {
@@ -568,9 +571,9 @@ class FaceTimeCallActivity : AppCompatActivity() {
             zoomFor = null
         }
         // The camera's picture is laid out for that side's camera once it is known.
-        if (call.joined && media.cameraOn) fitPreview()
+        if ((call.joined && media.cameraOn) || calling) fitPreview()
         updateSmallWindow(call, media)
-        if (inSmallWindow) layoutSmallWindow()
+        layoutSmallWindow()
 
         val ringingIn = call.phase == Phase.RINGING_IN || call.phase == Phase.SCREENING
         binding.incoming.visibility = if (ringingIn) View.VISIBLE else View.GONE
@@ -759,12 +762,21 @@ class FaceTimeCallActivity : AppCompatActivity() {
         }
     }
 
+    /** Whether the user's own picture fills the screen: a video call they placed, still ringing, with the camera running for it. */
+    private fun callingPreview(call: Call?, media: Media): Boolean =
+        call != null && media.callingPreview && call.outgoing && call.video &&
+            (call.phase == Phase.RINGING_OUT || call.phase == Phase.CONNECTING)
+
     /**
-     * In the small window: only the pictures, the user's own on the left half and the other side's
-     * on the right (one of them alone: all of it). Back in the full screen: everything as it was.
+     * Lays the pictures out for where the call is shown. In the small window: only the pictures, the
+     * user's own on the left half and the other side's on the right (one of them alone: all of it),
+     * whatever size the window is pulled to (each half is measured from the window as it is now,
+     * every time it changes: [windowResized]). A placed video call that rings: the user's own picture
+     * over all of the screen, under the name and the buttons. Otherwise: everything as the layout says.
      */
     private fun layoutSmallWindow() {
         val media = calls.media.value
+        val calling = !inSmallWindow && callingPreview(shown?.first, media)
         val content = binding.content
         for (i in 0 until content.childCount) {
             val child = content.getChildAt(i)
@@ -776,29 +788,39 @@ class FaceTimeCallActivity : AppCompatActivity() {
         val remote = binding.remoteVideo
         val cardParams = card.layoutParams as FrameLayout.LayoutParams
         val remoteParams = remote.layoutParams as FrameLayout.LayoutParams
-        if (inSmallWindow) {
+        val match = FrameLayout.LayoutParams.MATCH_PARENT
+        var remoteWidth = match
+        if (inSmallWindow || calling) {
             if (previewPlace == null) previewPlace = FrameLayout.LayoutParams(cardParams)
             val width = binding.root.width
-            val both = media.cameraOn && media.remoteVideo && width > 0
+            val both = inSmallWindow && media.cameraOn && media.remoteVideo && width > 0
             val half = width / 2
-            val cardWidth = if (both) half else FrameLayout.LayoutParams.MATCH_PARENT
-            val remoteWidth = if (both) width - half else FrameLayout.LayoutParams.MATCH_PARENT
-            if (cardParams.width != cardWidth || cardParams.height != FrameLayout.LayoutParams.MATCH_PARENT || cardParams.topMargin != 0) {
+            if (both) remoteWidth = width - half
+            // All of the window, also the part the rest of the screen keeps clear of (the system bars).
+            val left = -content.paddingLeft
+            val top = -content.paddingTop
+            val right = if (both) 0 else -content.paddingRight
+            val bottom = -content.paddingBottom
+            val cardWidth = if (both) half else match
+            val same = cardParams.width == cardWidth && cardParams.height == match && cardParams.leftMargin == left &&
+                cardParams.topMargin == top && cardParams.rightMargin == right && cardParams.bottomMargin == bottom
+            if (!same) {
                 cardParams.width = cardWidth
-                cardParams.height = FrameLayout.LayoutParams.MATCH_PARENT
-                cardParams.gravity = android.view.Gravity.TOP or android.view.Gravity.START
-                cardParams.setMargins(0, 0, 0, 0)
-                cardParams.marginEnd = 0
+                cardParams.height = match
+                cardParams.gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT
+                val rtl = content.layoutDirection == View.LAYOUT_DIRECTION_RTL
+                cardParams.setMargins(left, top, right, bottom)
+                cardParams.marginStart = if (rtl) right else left
+                cardParams.marginEnd = if (rtl) left else right
                 card.layoutParams = cardParams
-                card.radius = 0f
-                card.strokeWidth = 0
-                card.cardElevation = 0f
             }
-            if (remoteParams.width != remoteWidth) {
-                remoteParams.width = remoteWidth
-                remoteParams.gravity = android.view.Gravity.TOP or android.view.Gravity.END
-                remote.layoutParams = remoteParams
-            }
+            card.radius = 0f
+            card.strokeWidth = 0
+            card.cardElevation = 0f
+            // Under the name and the buttons, which are its siblings; dimmed a little so they can be read.
+            card.translationZ = if (calling) -1f else 0f
+            if (calling && card.foreground == null) card.foreground = android.graphics.drawable.ColorDrawable(0x40000000)
+            if (!calling && card.foreground != null) card.foreground = null
         } else {
             previewPlace?.let { place ->
                 previewPlace = null
@@ -806,10 +828,28 @@ class FaceTimeCallActivity : AppCompatActivity() {
                 card.radius = dp(18).toFloat()
                 card.strokeWidth = dp(1)
                 card.cardElevation = dp(6).toFloat()
+                card.translationZ = 0f
+                card.foreground = null
             }
-            if (remoteParams.width != FrameLayout.LayoutParams.MATCH_PARENT) {
-                remoteParams.width = FrameLayout.LayoutParams.MATCH_PARENT
-                remote.layoutParams = remoteParams
+        }
+        if (remoteParams.width != remoteWidth) {
+            remoteParams.width = remoteWidth
+            remoteParams.gravity = android.view.Gravity.TOP or android.view.Gravity.RIGHT
+            remote.layoutParams = remoteParams
+        }
+    }
+
+    /**
+     * The window's size changed. In the small window, pulled larger or smaller, the two halves are
+     * measured again from the new size (they were once left at the size the window opened with:
+     * enlarged, black stood beside them) and each picture is fitted into its half again.
+     */
+    private val windowResized = View.OnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+        if (inSmallWindow && right - left != oldRight - oldLeft) {
+            binding.root.post {
+                layoutSmallWindow()
+                fitRemote()
+                fitPreview()
             }
         }
     }
@@ -964,7 +1004,8 @@ class FaceTimeCallActivity : AppCompatActivity() {
             zoomFor = shape
             remoteZoom.reset()
         }
-        view.setTransform(remoteTransform(view.width, view.height, shape, remoteZoom))
+        // In the small window the picture always fills its part: no bars, and no zoom from the full screen.
+        view.setTransform(remoteTransform(view.width, view.height, shape, if (inSmallWindow) SMALL_WINDOW_FILL else remoteZoom))
         notePicture(m, shape, view.width, view.height)
     }
 
@@ -1138,6 +1179,9 @@ class FaceTimeCallActivity : AppCompatActivity() {
          */
         internal fun smallWindowShape(remoteVideo: Boolean, cameraOn: Boolean): Pair<Int, Int> =
             if (remoteVideo && cameraOn) 9 to 8 else 9 to 16
+
+        /** How the other side's picture is laid into its part of the small window: filling it. */
+        private val SMALL_WINDOW_FILL = VideoFit.Zoom().apply { fill = true }
 
         /** The most lines one call screen says about the other side's picture ([notePicture]). */
         private const val MAX_PICTURE_NOTES = 24

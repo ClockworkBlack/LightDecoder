@@ -672,6 +672,103 @@ class FaceTimeCallScreenTest {
     }
 
     @Test
+    fun aPlacedVideoCallShowsTheUsersOwnPictureOverTheScreenWhileItRingsAndInTheCornerOnceAnswered() {
+        grant(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        engine.natives.onMade = { it.isVideo = true }
+        ActivityScenario.launch<FaceTimeCallActivity>(placeIntent(video = true)).use { scenario ->
+            scenario.waitFor("the call ringing out") { calls.state.value?.phase == Phase.RINGING_OUT && shown(it, R.id.endColumn) }
+            // The view of the user's own camera is there (a real phone's TextureView says so by itself).
+            calls.attachPreview(surface())
+            scenario.waitFor("the user's own picture over the screen") {
+                val card = it.findViewById<View>(R.id.previewCard)
+                val root = it.findViewById<View>(R.id.content).parent as View
+                calls.media.value.callingPreview && card.alpha == 1f && card.width == root.width && card.height == root.height
+            }
+            assertEquals(listOf("preview only front=true"), engine.camera.starts.toList())
+            scenario.onActivity { activity ->
+                assertFalse("the picture stands in for the person", shown(activity, R.id.avatar))
+                assertEquals("Alice Martin", text(activity, R.id.name))
+                assertEquals("Calling…", text(activity, R.id.status))
+                assertTrue("the end button is over the picture", shown(activity, R.id.endColumn))
+                assertTrue(activity.findViewById<View>(R.id.previewCard).translationZ < 0f)
+            }
+            // Answered: the picture goes to its corner.
+            val guid = calls.state.value!!.guid
+            calls.onEvent(FaceTimeEvent.JoinEvent(guid, 9uL, ALICE, false))
+            scenario.waitFor("the corner") {
+                val card = it.findViewById<View>(R.id.previewCard)
+                calls.state.value?.phase == Phase.ACTIVE && card.width == (104 * it.resources.displayMetrics.density).toInt() && card.translationZ == 0f
+            }
+            scenario.onActivity { assertEquals(1f, it.findViewById<View>(R.id.previewCard).alpha) }
+        }
+    }
+
+    @Test
+    fun theSmallWindowKeepsItsTwoHalvesWhateverSizeItIsPulledTo() {
+        grant(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        engine.natives.onMade = { it.isVideo = true }
+        ring(video = true)
+        launchIncoming().use { scenario ->
+            scenario.waitFor("the ringing screen") { shown(it, R.id.incoming) }
+            scenario.onActivity { click(it, R.id.accept) }
+            scenario.waitFor("the call") { calls.state.value?.phase == Phase.ACTIVE && shown(it, R.id.controls) }
+            val native = engine.natives.last
+            calls.attachRemote(surface())
+            assertNotNull(native.host!!.buildSurface(7, CallSurfaces.STREAM_CAMERA))
+            native.host.videoSize(7, CallSurfaces.STREAM_CAMERA, 1920, 1080)
+            scenario.waitFor("both pictures") { calls.media.value.remoteVideo && calls.media.value.cameraOn && !shown(it, R.id.backdrop) }
+            scenario.onActivity { it.onPictureInPictureModeChanged(true, it.resources.configuration) }
+            fun halves(activity: Activity): Boolean {
+                val root = activity.findViewById<View>(R.id.content).parent as View
+                val card = activity.findViewById<View>(R.id.previewCard)
+                val remote = activity.findViewById<View>(R.id.remoteVideo)
+                return card.width == root.width / 2 && remote.width == root.width - root.width / 2 && card.height == root.height &&
+                    remote.height == root.height && card.left == 0 && remote.right == root.width
+            }
+            scenario.waitFor("the two halves") { it.inSmallWindow && halves(it) }
+            // Pulled larger, then smaller: the halves follow, nothing is left beside them.
+            for ((w, h) in listOf(900 to 800, 450 to 400, 1350 to 1200)) {
+                scenario.onActivity { activity ->
+                    val root = activity.findViewById<View>(R.id.content).parent as View
+                    root.layoutParams = root.layoutParams.apply {
+                        width = w
+                        height = h
+                    }
+                }
+                settle()
+                scenario.waitFor("the window $w wide") { (it.findViewById<View>(R.id.content).parent as View).width == w && halves(it) }
+                scenario.onActivity { activity ->
+                    val root = activity.findViewById<View>(R.id.content).parent as View
+                    val card = activity.findViewById<View>(R.id.previewCard)
+                    val remote = activity.findViewById<View>(R.id.remoteVideo)
+                    assertEquals("the user's own half of a $w wide window", w / 2, card.layoutParams.width)
+                    assertEquals("the other side's half of a $w wide window", w - w / 2, remote.layoutParams.width)
+                    assertEquals(h, root.height)
+                    assertTrue("a $w x $h window is all pictures", halves(activity))
+                }
+            }
+            // Back in the full screen: as it was.
+            scenario.onActivity { it.onPictureInPictureModeChanged(false, it.resources.configuration) }
+            scenario.waitFor("the corner again") {
+                it.findViewById<View>(R.id.previewCard).layoutParams.width == (104 * it.resources.displayMetrics.density).toInt() &&
+                    it.findViewById<View>(R.id.remoteVideo).layoutParams.width == FrameLayout.LayoutParams.MATCH_PARENT
+            }
+        }
+    }
+
+    @Test
+    fun inTheSmallWindowTheOtherSidesPictureAlwaysFillsItsHalf() {
+        // A wide picture (an iPhone held sideways) in an upright half: filled, edges cut, never bars.
+        val shape = com.lightdecoder.ui.imessage.VideoFit.shape(1920, 1080, com.lightdecoder.imessage.facetime.Media.ROTATION_NONE, com.lightdecoder.ui.imessage.VideoFit.Turn.NONE)
+        val fill = com.lightdecoder.ui.imessage.VideoFit.Zoom().apply { fill = true }
+        val m = FloatArray(9).also(FaceTimeCallActivity.remoteTransform(450, 800, shape, fill)::getValues)
+        val shownWidth = 450 * m[android.graphics.Matrix.MSCALE_X]
+        val shownHeight = 800 * m[android.graphics.Matrix.MSCALE_Y]
+        assertTrue("it covers the half ($shownWidth x $shownHeight)", shownWidth >= 449.5f && shownHeight >= 799.5f)
+        assertEquals("in its own shape", 1920f / 1080f, shownWidth / shownHeight, 0.01f)
+    }
+
+    @Test
     fun theOtherSideHangingUpClosesTheScreen() {
         grant(Manifest.permission.RECORD_AUDIO)
         ring()

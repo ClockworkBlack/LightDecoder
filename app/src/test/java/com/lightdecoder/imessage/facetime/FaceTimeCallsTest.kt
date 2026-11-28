@@ -879,6 +879,71 @@ class FaceTimeCallsTest {
     // --- the camera, with the call screen out of sight -----------------------------------------------
 
     @Test
+    fun aPlacedVideoCallShowsTheUsersOwnPictureWhileItRingsAndSendsItOnlyOnceJoined() {
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        val screen = Any()
+        calls.screenShown(screen)
+        calls.attachPreview(surface())
+        natives.onMade = { it.isVideo = true }
+        calls.place(ALICE, "Alice Martin", video = true, from = ME, conversationId = null)
+        await("the camera for the screen alone") { phase() == Phase.RINGING_OUT && calls.media.value.callingPreview }
+        assertEquals(listOf("preview only front=true"), camera.starts.toList())
+        assertTrue(camera.running)
+        assertFalse("nothing is sent while it rings", calls.media.value.cameraOn)
+        // Answered: the same camera goes on, now into the library's encoder too.
+        val guid = calls.state.value!!.guid
+        calls.onEvent(FaceTimeEvent.JoinEvent(guid, 9uL, ALICE, false))
+        await("the joined call") { phase() == Phase.ACTIVE }
+        natives.last.host!!.encoderSurface(surface(), 1)
+        await("the camera with the encoder") { camera.starts.size == 2 }
+        assertEquals("front=true preview=true", camera.starts.last())
+        await("the picture is the call's now") { !calls.media.value.callingPreview && calls.media.value.cameraOn }
+        calls.hangUp()
+        await("the end") { calls.state.value == null && !camera.running }
+    }
+
+    @Test
+    fun theRingingCallsPictureEndsWithACallNobodyAnsweredAndNeverRunsWithoutAScreenOrThePermission() {
+        // Without the permission: no camera at all.
+        val screen = Any()
+        calls.screenShown(screen)
+        val view = surface()
+        calls.attachPreview(view)
+        calls.place(ALICE, "Alice Martin", video = true, from = ME, conversationId = null)
+        await("the placed call") { phase() == Phase.RINGING_OUT }
+        settle()
+        assertTrue(camera.starts.isEmpty())
+        calls.hangUp()
+        await("taken back") { calls.state.value == null }
+        // With it, but an audio call: none either.
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        calls.place(ALICE, "Alice Martin", video = false, from = ME, conversationId = null)
+        await("the placed call") { phase() == Phase.RINGING_OUT }
+        settle()
+        assertTrue(camera.starts.isEmpty())
+        calls.hangUp()
+        await("taken back") { calls.state.value == null }
+        // A video call: it runs; the screen out of sight stops it, back in sight starts it again.
+        calls.place(ALICE, "Alice Martin", video = true, from = ME, conversationId = null)
+        await("the picture") { calls.media.value.callingPreview && camera.running }
+        calls.screenHidden(screen)
+        await("stopped with the screen") { !camera.running && !calls.media.value.callingPreview }
+        calls.screenShown(screen)
+        await("again with the screen") { camera.running && calls.media.value.callingPreview && camera.starts.size == 2 }
+        // The view going: the camera lets go of it before it is released.
+        var released = false
+        calls.detachPreview(view) { released = true }
+        await("the view let go") { released && !camera.running }
+        calls.attachPreview(surface())
+        await("with the new view") { camera.running && camera.starts.size == 3 }
+        // Hung up before anyone answered: the camera stops.
+        calls.hangUp()
+        await("the end") { calls.state.value == null && !camera.running }
+        assertFalse(calls.media.value.callingPreview)
+        assertTrue(camera.starts.all { it.startsWith("preview only") })
+    }
+
+    @Test
     fun theCameraPausesWhileNoCallScreenIsInSightAndComesBackWithIt() {
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         val screen = Any()
