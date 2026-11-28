@@ -663,7 +663,7 @@ class FaceTimeCallActivity : AppCompatActivity() {
         binding.info.requestLayout()
         binding.name.textSize = if (pictures) 20f else 30f
         // Always there (its Surface is ready before the camera starts), seen only with the camera on (not in the window).
-        binding.previewCard.alpha = if (call.joined && media.cameraOn && !inPip) 1f else 0f
+        binding.previewCard.alpha = if (((call.joined && media.cameraOn) || media.callingPreview) && !inPip) 1f else 0f
         // In the picture-in-picture window, the pictures only.
         binding.content.visibility = if (inPip) View.INVISIBLE else View.VISIBLE
         // A shared screen: the big picture, whole; the other side's camera small over it.

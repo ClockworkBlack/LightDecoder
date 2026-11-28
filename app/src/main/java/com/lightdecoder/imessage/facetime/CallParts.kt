@@ -32,6 +32,11 @@ data class Media(
     val cameraFront: Boolean = true,
     /** The camera could not be used for the call (none, or none that gives what the library's encoder takes). */
     val cameraFailed: Boolean = false,
+    /**
+     * While a placed video call rings: the camera is running for the call screen alone, so the user
+     * sees their own picture as the other side will (nothing of it is sent before the call is joined).
+     */
+    val callingPreview: Boolean = false,
     val route: Route = Route.EARPIECE,
     val routes: List<Route> = listOf(Route.EARPIECE, Route.SPEAKER),
     /** The other side's camera picture is being drawn into the call screen's view. */
@@ -154,6 +159,12 @@ interface CallCamera {
      * and, when there is one, [preview]. [started] says whether it runs, and with which side.
      */
     fun start(encoder: Surface, preview: Surface?, front: Boolean, started: (ok: Boolean, front: Boolean) -> Unit)
+
+    /**
+     * Starts the camera on [front] (or the other side) drawing into [preview] alone: the user's own
+     * picture while a call they placed rings. Nothing is encoded or sent. [started] says whether it runs.
+     */
+    fun startPreview(preview: Surface, front: Boolean, started: (ok: Boolean) -> Unit) = started(false)
 
     /** Stops it; [stopped] is called once nothing of it draws into the surfaces any more (or after a few seconds). */
     fun stop(stopped: () -> Unit)

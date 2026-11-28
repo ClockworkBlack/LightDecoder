@@ -303,6 +303,12 @@ class FakeCamera : CallCamera {
 
     override fun has(front: Boolean): Boolean = if (front) this.front else back
 
+    override fun startPreview(preview: Surface, front: Boolean, started: (ok: Boolean) -> Unit) {
+        starts += "preview only front=$front"
+        running = works
+        started(works)
+    }
+
     override fun start(encoder: Surface, preview: Surface?, front: Boolean, started: (ok: Boolean, front: Boolean) -> Unit) {
         starts += "front=$front preview=${preview != null}"
         running = works

@@ -534,7 +534,7 @@ class FaceTimeCalls internal constructor(
         if (surfaces.preview === surface) return
         surfaces.preview = surface
         // A running camera draws into what it was started with: started again, with the view.
-        if (synchronized(mediaLock) { cameraRunning }) stopCamera { startCamera() }
+        if (synchronized(mediaLock) { cameraRunning }) stopCamera { startCamera() } else startCallingPreview()
     }
 
     /**
@@ -547,7 +547,7 @@ class FaceTimeCalls internal constructor(
             return
         }
         surfaces.preview = null
-        if (synchronized(mediaLock) { cameraRunning }) {
+        if (synchronized(mediaLock) { cameraRunning || previewRunning }) {
             stopCamera {
                 released()
                 startCamera()
@@ -570,6 +570,7 @@ class FaceTimeCalls internal constructor(
             command { it.camera(true) }
             startCamera()
         }
+        startCallingPreview()
     }
 
     /**
@@ -584,6 +585,9 @@ class FaceTimeCalls internal constructor(
         }
         if (pause && _media.value.cameraOn) {
             command { it.camera(false) }
+            stopCamera {}
+        } else if (pause) {
+            // The user's own picture of a call still ringing: not without a screen to show it.
             stopCamera {}
         }
     }
@@ -662,6 +666,12 @@ class FaceTimeCalls internal constructor(
             if (linger) _lingering.value = before else foreground.stop()
             runCatching { remember(null) }
             runCatching { cellular?.stop() }
+        }
+        // The user's own picture while a call they placed rings; gone with a call that ended unanswered.
+        if (callingPreviewWanted(after)) {
+            startCallingPreview()
+        } else if ((after == null || after.phase == Phase.UNANSWERED) && synchronized(mediaLock) { previewRunning }) {
+            stopCamera {}
         }
         if (after != null && before != null && after.guid == before.guid && after.phase == Phase.ACTIVE && before.phase != Phase.ACTIVE) {
             FaceTimeLog.note("${FaceTimeLog.ref(after.guid)}: in the call (${if (after.outgoing) "placed" else "answered"}, ${if (after.video) "video" else "audio"})")
@@ -842,7 +852,8 @@ class FaceTimeCalls internal constructor(
             FaceTimeLog.note("the phone's audio could not be taken for the call (${e::class.java.simpleName})")
         }
         applyRoute(video && cameraOn)
-        if (cameraOn) startCamera()
+        // With the camera, the ringing call's picture goes on until the library's encoder is there; without, it ends here.
+        if (cameraOn) startCamera() else stopCamera {}
         // Hung up while all this was set up: given back again.
         if (joined?.native !== native || !native.isUp) releaseMedia()
     }
@@ -969,12 +980,16 @@ class FaceTimeCalls internal constructor(
             if (!m.cameraOn || cameraPaused || cameraRunning || joined?.native?.isUp != true) return
             val e = encoder?.takeIf { it.isValid } ?: return
             cameraRunning = true
+            // The camera of the ringing call's picture goes on, now with the encoder as well.
+            previewRunning = false
             e to ++cameraStarts
         }
         if (!cameraAllowed()) {
             synchronized(mediaLock) { cameraRunning = false }
+            _media.update { it.copy(callingPreview = false) }
             return
         }
+        _media.update { it.copy(callingPreview = false) }
         camera.start(target, surfaces.preview?.takeIf { it.isValid }, m.cameraFront) { ok, front ->
             // An earlier start's word, come after the camera was started again (another encoder from the
             // library, the camera turned off and on): it must not turn the picture being sent off.
@@ -1029,8 +1044,51 @@ class FaceTimeCalls internal constructor(
     }
 
     private fun stopCamera(then: () -> Unit) {
-        val running = synchronized(mediaLock) { cameraRunning.also { cameraRunning = false } }
+        val running = synchronized(mediaLock) {
+            (cameraRunning || previewRunning).also {
+                cameraRunning = false
+                if (previewRunning) cameraStarts++
+                previewRunning = false
+            }
+        }
+        if (_media.value.callingPreview) _media.update { it.copy(callingPreview = false) }
         if (running) camera.stop(then) else then()
+    }
+
+    /** The camera runs for the call screen alone ([startCallingPreview]); under [mediaLock]. */
+    private var previewRunning = false
+
+    /** Whether [call] is one whose own picture is shown while it rings: a video call placed here with the camera, not joined yet. */
+    private fun callingPreviewWanted(call: Call?): Boolean =
+        call != null && call.outgoing && call.video && call.withCamera && (call.phase == Phase.RINGING_OUT || call.phase == Phase.CONNECTING)
+
+    /**
+     * While a video call placed here rings, the user sees their own camera's picture, as on an
+     * iPhone: the camera runs into the call screen's view alone. Nothing is sent: the library has
+     * made no encoder yet. Once the call is joined [startCamera] starts it again with the encoder.
+     * Only with the permission, a call screen that is seen, and its view's Surface.
+     */
+    private fun startCallingPreview() {
+        if (!callingPreviewWanted(_state.value)) return
+        val (target, mine) = synchronized(mediaLock) {
+            if (cameraRunning || previewRunning || screens.isEmpty()) return
+            val p = surfaces.preview?.takeIf { it.isValid } ?: return
+            previewRunning = true
+            p to ++cameraStarts
+        }
+        if (!cameraAllowed() || !(camera.has(true) || camera.has(false))) {
+            synchronized(mediaLock) { previewRunning = false }
+            return
+        }
+        val front = camera.has(true)
+        _media.update { it.copy(cameraFront = front) }
+        camera.startPreview(target, front) { ok ->
+            val current = synchronized(mediaLock) {
+                (mine == cameraStarts && previewRunning).also { if (it && !ok) previewRunning = false }
+            }
+            // Not worth a word when it does not start: the call rings on as it always did.
+            if (current && ok && callingPreviewWanted(_state.value)) _media.update { it.copy(callingPreview = true) }
+        }
     }
 
     /** The call is over: the camera stops, then the encoder's Surface is let go; the phone's audio is given back. */

@@ -47,9 +47,37 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
   Device checks are in SPEC2 section 8 and in the owner's 0.5.74 checklist.
 - Unit tests: 2055 (4 skipped), all passing. Not built: Find My, FaceTime links, sharing this
   phone's screen, adding people mid-call, Live Photo sending, Apple-side sign-out.
+## 0.5.73.4 (versionCode 89) - hotfix: small call window resize, own picture while a call rings
+
+Built on 0.5.73.3 (not on the 0.5.74 line). Nothing of the archives or settings is touched.
+
+- **Small call window pulled larger or smaller.** `layoutSmallWindow()` gave the two halves fixed
+  pixel widths from the window's width when it opened; resized, black stood beside them. The halves
+  are now measured again whenever the window's size changes (`windowResized`, a layout listener on
+  the root), each picture is fitted again, and the other side's picture always fills its half in
+  the small window (`SMALL_WINDOW_FILL`; the full screen's zoom and fit/fill choice are left alone).
+  The user's own picture also covers the part the rest of the screen keeps clear of (negative
+  margins of `content`'s padding; `content` no longer clips to its padding).
+- **Own picture while a placed video call rings (as an iPhone shows it).** `CallCamera.startPreview`
+  (`FaceTimeCamera.open` with no encoder: one session into the call screen's view, TEMPLATE_PREVIEW).
+  `FaceTimeCalls.startCallingPreview()` starts it for a video call placed here with the camera while
+  it is RINGING_OUT/CONNECTING, only with the camera permission, a call screen in sight and the
+  view's Surface; `Media.callingPreview` says it runs. Nothing is encoded or sent before the join.
+  Joined, `startCamera()` starts the camera again with the library's encoder (a short freeze);
+  unanswered, hung up or the screen out of sight, `stopCamera` stops it. The screen lays
+  `previewCard` over all of it under the name and buttons (`translationZ` -1, a light dim), and
+  back into its corner once the call is ACTIVE.
+- Not tried on a phone. Tests: FaceTimeCallsTest (two new), FaceTimeCallScreenTest (three new).
+- The next full update from the 0.5.74 line is **0.5.76 / versionCode 90**.
+- **On this (0.5.74) line only the engine part is merged** (`startPreview`, `startCallingPreview`,
+  `Media.callingPreview`, their engine tests). This line's call screen is its own (draggable
+  preview, its own picture-in-picture, which has no fixed halves and so not the resize fault): it
+  shows the user's own picture while a call rings **in its small corner card only, not yet over the whole screen**. To port before
+  0.5.76: see `layoutSmallWindow()`'s `calling` branch and the screen tests on `hotfix-0.5.73.1`.
+
 ## 0.5.73.3 (versionCode 88) - hotfix: call waiting, small call window, Fold layout, camera restart, poll question
 - Still on `hotfix-0.5.73.1` (the owner: "don't build off 5.74"). Next full update from the 0.5.74 line:
-  **0.5.76 / 89**. **Not run on a phone.** No archive schema change (still what 0.5.73 has): an update
+  **0.5.76 / 90** (after 0.5.73.4). **Not run on a phone.** No archive schema change (still what 0.5.73 has): an update
   over 0.5.73.x keeps every chat; nothing in this version deletes or rewrites stored messages.
 - **Call waiting.** `CallRules.waiting`: a ring while a call is ACTIVE no longer becomes a missed call.
   It is screened as any ring (`LookupCaller`), then offered (`Effect.ShowWaiting`: the ringing notice,

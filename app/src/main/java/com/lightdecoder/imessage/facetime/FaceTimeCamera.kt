@@ -53,8 +53,15 @@ class FaceTimeCamera(context: Context) : CallCamera {
     /** The camera on that side that can feed a video encoder at the encoder's size; null for none. */
     private fun idFor(front: Boolean): String? = idFor(manager, front)
 
+    override fun start(encoder: Surface, preview: Surface?, front: Boolean, started: (ok: Boolean, front: Boolean) -> Unit) =
+        open(encoder, preview, front, started)
+
+    override fun startPreview(preview: Surface, front: Boolean, started: (ok: Boolean) -> Unit) =
+        open(null, preview, front) { ok, _ -> started(ok) }
+
+    /** Opens the camera for [encoder] and [preview], or for [preview] alone (no encoder yet: a call still ringing). */
     @SuppressLint("MissingPermission") // the call engine starts the camera only with the permission
-    override fun start(encoder: Surface, preview: Surface?, front: Boolean, started: (ok: Boolean, front: Boolean) -> Unit) {
+    private fun open(encoder: Surface?, preview: Surface?, front: Boolean, started: (ok: Boolean, front: Boolean) -> Unit) {
         handler.post {
             val mine = ++generation
             closeNow()
@@ -111,8 +118,12 @@ class FaceTimeCamera(context: Context) : CallCamera {
     }
 
     /** One session drawing into the encoder and, when there is one, the small view; without the view if it does not take both. */
-    private fun configure(camera: CameraDevice, encoder: Surface, preview: Surface?, mine: Int, done: (Boolean) -> Unit) {
+    private fun configure(camera: CameraDevice, encoder: Surface?, preview: Surface?, mine: Int, done: (Boolean) -> Unit) {
         val outputs = listOfNotNull(encoder, preview?.takeIf { it.isValid })
+        if (outputs.isEmpty()) {
+            done(false)
+            return
+        }
         try {
             @Suppress("DEPRECATION")
             camera.createCaptureSession(
@@ -124,7 +135,7 @@ class FaceTimeCamera(context: Context) : CallCamera {
                         }
                         session = s
                         try {
-                            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                            val request = camera.createCaptureRequest(if (encoder != null) CameraDevice.TEMPLATE_RECORD else CameraDevice.TEMPLATE_PREVIEW).apply {
                                 outputs.forEach(::addTarget)
                                 set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                                 frameRate(camera)?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
@@ -140,14 +151,14 @@ class FaceTimeCamera(context: Context) : CallCamera {
                     override fun onConfigureFailed(s: CameraCaptureSession) {
                         if (mine != generation) return
                         // The small view's size together with the encoder's is more than this camera gives: the encoder alone.
-                        if (outputs.size > 1) configure(camera, encoder, null, mine, done) else done(false)
+                        if (outputs.size > 1 && encoder != null) configure(camera, encoder, null, mine, done) else done(false)
                     }
                 },
                 handler,
             )
         } catch (e: Exception) {
             FaceTimeLog.note("the camera's session could not be made (${e::class.java.simpleName})")
-            if (outputs.size > 1) configure(camera, encoder, null, mine, done) else done(false)
+            if (outputs.size > 1 && encoder != null) configure(camera, encoder, null, mine, done) else done(false)
         }
     }
 
