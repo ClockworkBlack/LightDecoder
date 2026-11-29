@@ -11,12 +11,25 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class SharedContentTest {
+
+    /**
+     * FileProvider keeps the folders of each authority for the whole test run: those of an earlier
+     * test's app (another temporary folder) would refuse this test's copies. Forgotten first.
+     */
+    @Before
+    fun forgetEarlierTestsFolders() {
+        runCatching {
+            val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>
+            synchronized(cache) { cache.clear() }
+        }
+    }
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test

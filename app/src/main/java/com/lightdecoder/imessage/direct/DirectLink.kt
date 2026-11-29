@@ -902,7 +902,7 @@ class DirectLink private constructor(
                     requests.call(DirectWire.SEND, request, SEND_TIMEOUT_MS)
                 } else {
                     requests.call(
-                        DirectWire.SEND, request, MEDIA_MAX_MS,
+                        DirectWire.SEND, request, DirectMedia.transferMs(sizes.sum(), MEDIA_MAX_MS),
                         onProgress = { o -> heard(transfer, o, DirectWire.Progress.fromJson(o)?.let { sizes.getOrNull(it.part) } ?: 0, upload = true) },
                         idleMs = MEDIA_SEND_TIMEOUT_MS,
                     )
@@ -1215,7 +1215,7 @@ class DirectLink private constructor(
             if (key != null) started(key, part.size, 1, upload = false, conversationId = repo.message(messageId)?.conversationId.orEmpty())
             val reply = try {
                 requests.call(
-                    DirectWire.DOWNLOAD, DirectWire.download(descriptor, file.path, transfer = key, cloudRecord = record), MEDIA_MAX_MS,
+                    DirectWire.DOWNLOAD, DirectWire.download(descriptor, file.path, transfer = key, cloudRecord = record), DirectMedia.transferMs(part.size, MEDIA_MAX_MS),
                     onProgress = key?.let { k -> { o: JSONObject -> heard(k, o, part.size, upload = false) } },
                     idleMs = DOWNLOAD_TIMEOUT_MS,
                 )

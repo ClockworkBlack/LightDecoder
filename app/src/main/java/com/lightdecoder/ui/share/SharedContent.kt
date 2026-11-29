@@ -20,7 +20,7 @@ data class SharedContent(val text: String, val streams: List<Uri>) {
         const val MAX_STREAMS = 10
 
         /** A file larger than this is not taken. */
-        const val MAX_BYTES = 100L * 1024 * 1024
+        const val MAX_BYTES = com.lightdecoder.imessage.direct.DirectMedia.MAX_SEND_BYTES
 
         private const val DIR = "shared-in"
         private const val KEEP_MS = 24 * 60 * 60 * 1000L
