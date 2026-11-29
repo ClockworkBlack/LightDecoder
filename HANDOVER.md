@@ -8,6 +8,22 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.6 (versionCode 91) - hotfix: iMessage attachments up to 2000 MB
+
+- `DirectMedia.MAX_SEND_BYTES` (and so `MAX_DOWNLOAD_BYTES`) 100 MB -> 2000 MB. Apple publishes no
+  limit; 100 MB is the usual report, iPhones are reported to send up to about 2 GB. The library
+  uploads by path in pieces (`uploadMmcsAttachment`), downloads stream to a file. **Not tried with a
+  real large file**: if Apple's servers refuse one, the send fails with the library's error.
+- Send and download time limits grow with the file (`DirectMedia.transferMs`: base + size at
+  200 KB/s), so a large upload is not reported failed while it still moves.
+- Files shared in or from the keyboard (`SharedContent.MAX_BYTES`) follow the same cap. Google
+  Messages keeps its own 100 MB (`Outbox.MAX_ATTACHMENT_BYTES`); Back up chats still leaves out files
+  over 100 MB (`ChatBackup.MAX_MEDIA_FILE_BYTES`, unchanged at the owner's word).
+- Tests: FileProvider keeps an authority's folders for the whole test run, so a copy made in a later
+  test's temporary folder was refused (`copyIn` gave nothing): SharedContentTest and
+  VoiceAndPicturesTest forget them first. That was the keyboard-GIF test's full-run failure.
+- The next full update from the 0.5.74 line is **0.5.76 / versionCode 92**.
+
 ## 0.5.73.5 (versionCode 90) - hotfix: GIFs from the keyboard, GIFs play in chats
 
 Built on 0.5.73.4 (not on the 0.5.74 line). Backups unchanged (the owner: "leave backup as is";

@@ -647,7 +647,7 @@ class DirectLink private constructor(
                 link = preview?.request,
             )
             // A file is uploaded first: that takes longer than a text.
-            val reply = requests.call(DirectWire.SEND, request, if (media == null) SEND_TIMEOUT_MS else MEDIA_SEND_TIMEOUT_MS)
+            val reply = requests.call(DirectWire.SEND, request, if (media == null) SEND_TIMEOUT_MS else DirectMedia.transferMs(media.file.length(), MEDIA_SEND_TIMEOUT_MS))
             DirectWire.errorOf(reply)?.let {
                 throw if (DirectWire.unconfirmed(reply)) DirectEngine.Unconfirmed(it) else DirectEngine.ImessageError(it)
             }
@@ -926,7 +926,7 @@ class DirectLink private constructor(
         if (file.length() <= 0) {
             // Nothing to download it by: a file that came inside the message, whose copy is gone.
             val descriptor = String(part.key, Charsets.UTF_8).ifEmpty { return null }
-            val reply = requests.call(DirectWire.DOWNLOAD, DirectWire.download(descriptor, file.path), DOWNLOAD_TIMEOUT_MS)
+            val reply = requests.call(DirectWire.DOWNLOAD, DirectWire.download(descriptor, file.path), DirectMedia.transferMs(part.size, DOWNLOAD_TIMEOUT_MS))
             DirectWire.errorOf(reply)?.let { throw DirectEngine.ImessageError(it) }
             if (file.length() <= 0) return null
         }

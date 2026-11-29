@@ -7,8 +7,21 @@ package com.lightdecoder.imessage.direct
  */
 object DirectMedia {
 
-    /** Apple takes attachments up to this size; a larger one is refused here, with a clear error. */
-    const val MAX_SEND_BYTES = 100L * 1024 * 1024
+    /**
+     * The largest attachment sent; a larger one is refused here, with a clear error. Apple publishes
+     * no limit: iPhones are reported to send files of up to about 2 GB (100 MB, until 0.5.73.5, was
+     * the figure most often given). The file is handed to the library by its path and uploaded in
+     * pieces, never held in memory whole.
+     */
+    const val MAX_SEND_BYTES = 2000L * 1024 * 1024
+
+    /**
+     * How long a file's upload or download is given: [baseMs], and as long again as [bytes] take at
+     * [SLOWEST_BYTES_PER_S] (a slow mobile connection), so a large file is not given up on while it still moves.
+     */
+    fun transferMs(bytes: Long, baseMs: Long): Long = baseMs + bytes.coerceAtLeast(0L) / SLOWEST_BYTES_PER_S * 1000L
+
+    const val SLOWEST_BYTES_PER_S = 200L * 1024
 
     /**
      * The most of an attachment downloaded (Apple's own limit for one): whatever size its message

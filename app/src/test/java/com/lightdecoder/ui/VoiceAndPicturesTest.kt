@@ -59,6 +59,11 @@ class VoiceAndPicturesTest {
 
     @Before
     fun setUp() {
+        // FileProvider keeps each authority's folders for the whole run: an earlier test's (another temporary folder) would refuse this one's copies.
+        runCatching {
+            val cache = androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }.get(null) as MutableMap<*, *>
+            synchronized(cache) { cache.clear() }
+        }
         env = RelayTestEnv()
         ArchiveRepository.installForTesting(env.repo)
         VoiceRecorder.factory = { recorder }
@@ -128,7 +133,7 @@ class VoiceAndPicturesTest {
                 )
                 assertNull("the composer took it", rest)
             }
-            scenario.waitFor("the GIF attached", timeoutMs = 30_000) { it.findViewById<View>(R.id.attachmentBar).isShown && it.findViewById<View>(R.id.send).isEnabled }
+            scenario.waitFor("the GIF attached") { it.findViewById<View>(R.id.attachmentBar).isShown && it.findViewById<View>(R.id.send).isEnabled }
             scenario.onActivity { it.findViewById<View>(R.id.send).performClick() }
             env.eventually(manager, what = "the GIF to go out") { fake.sent.size == 1 }
             assertTrue("sent as a GIF: ${fake.sent.single().fileName}", fake.sent.single().fileName.endsWith(".gif"))

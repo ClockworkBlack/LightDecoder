@@ -466,14 +466,22 @@ class DirectAttachmentsTest {
         java.io.RandomAccessFile(huge, "rw").use { it.setLength(DirectMedia.MAX_SEND_BYTES + 1) }
         try {
             link.sendMedia(chat, Uri.fromFile(huge), null, null)
-            fail("sent a file over 100 MB")
+            fail("sent a file over 2000 MB")
         } catch (e: DirectEngine.ImessageError) {
-            assertEquals("This file is too big for iMessage: at most 100 MB can be sent.", e.message)
+            assertEquals("This file is too big for iMessage: at most 2000 MB can be sent.", e.message)
         } finally {
             huge.delete()
         }
         assertTrue("nothing stored", repo.messages(chat).none { it.isLocal })
         assertTrue(requests(DirectWire.SEND).isEmpty())
+    }
+
+    @Test
+    fun largeFilesAreGivenTimeToMove() {
+        assertEquals("no larger than before for a small file", 600_000L, DirectMedia.transferMs(0, 600_000L))
+        // 2000 MB at 200 KB a second: 10,240 seconds more.
+        assertEquals(600_000L + 10_240_000L, DirectMedia.transferMs(DirectMedia.MAX_SEND_BYTES, 600_000L))
+        assertTrue(DirectMedia.MAX_SEND_BYTES > 100L * 1024 * 1024)
     }
 
     @Test
