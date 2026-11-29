@@ -8,6 +8,24 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.5 (versionCode 90) - hotfix: GIFs from the keyboard, GIFs play in chats
+
+Built on 0.5.73.4 (not on the 0.5.74 line). Backups unchanged (the owner: "leave backup as is";
+a daily automatic backup was started and dropped at their word).
+
+- **GIFs from the keyboard.** The composer did not accept rich content, so Gboard's / Samsung
+  Keyboard's GIF search and stickers could not be used ("this app doesn't support GIF insertion").
+  `ThreadActivity.receiveContent` (`ViewCompat.setOnReceiveContentListener`, image/* and video/*)
+  copies each item at once (`SharedContent.copyIn`, with the clip's type as `mimeHint`, since the
+  keyboard's uri may not say its own) and attaches the copy; text goes on as usual. Sent as the
+  file it is: a GIF stays `image/gif` (`com.compuserve.gif` on iMessage; `AttachmentPrep` leaves GIFs alone).
+- **GIFs play in their bubbles** (Android 9+). `MediaLoader` keeps the bytes of GIFs it showed
+  (`gifs`, 24 MB; GIFs over 12 MB stay still) and plays them with `AnimatedImageDrawable`
+  (`animatedDrawable`, no larger than the bubble); `MediaImageView.showAnimated`, stopped off screen.
+  The full-screen viewer still shows the first frame.
+- Tests: VoiceAndPicturesTest (keyboard GIF sent as .gif). Not tried on a phone.
+- The next full update from the 0.5.74 line is **0.5.76 / versionCode 91**.
+
 ## 0.5.73.4 (versionCode 89) - hotfix: small call window resize, own picture while a call rings
 
 Built on 0.5.73.3 (not on the 0.5.74 line). Nothing of the archives or settings is touched.

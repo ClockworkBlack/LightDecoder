@@ -1691,7 +1691,31 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         })
         // Mentions (iOS 17), in an iMessage group: "@" offers its members; a mention is one thing.
         binding.input.addTextChangedListener(MentionWatcher(binding.input, ::mentionsOffered, ::showMentionSuggestions))
+        // GIFs and stickers from the keyboard's own search (Gboard, Samsung Keyboard) and pictures pasted in.
+        androidx.core.view.ViewCompat.setOnReceiveContentListener(binding.input, KEYBOARD_CONTENT, ::receiveContent)
         updateSendEnabled()
+    }
+
+    /**
+     * Takes what the keyboard (its GIF search, its stickers) or a paste puts into the composer: each
+     * picture or video becomes an attachment, sent as it is (a GIF stays a GIF, animated), and text
+     * goes on into the composer as usual. The keyboard's permission to read what it gave lasts only
+     * a moment, so a copy is made at once ([SharedContent.copyIn]) and the attachment is that copy.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    private fun receiveContent(view: View, payload: androidx.core.view.ContentInfoCompat): androidx.core.view.ContentInfoCompat? {
+        val split = payload.partition { it.uri != null }
+        val media = split.first ?: return split.second
+        val uris = (0 until media.clip.itemCount).mapNotNull { media.clip.getItemAt(it).uri }
+        if (uris.isEmpty()) return split.second
+        lifecycleScope.launch {
+            val copies = withContext(Dispatchers.IO) {
+                com.lightdecoder.ui.share.SharedContent.copyIn(this@ThreadActivity, uris, media.clip.description.takeIf { it.mimeTypeCount > 0 }?.getMimeType(0))
+            }
+            if (copies.isEmpty()) toast(getString(R.string.chat_keyboard_content_failed))
+            else setAttachments((attachments + copies).distinct().take(MAX_ATTACHMENTS))
+        }
+        return split.second
     }
 
     // --- mentions (iOS 17) ---
@@ -5186,6 +5210,9 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
 
         /** Most pictures picked for one message. */
         private const val MAX_ATTACHMENTS = 10
+
+        /** What the composer takes from the keyboard besides text: pictures (GIFs, stickers) and videos. */
+        private val KEYBOARD_CONTENT = arrayOf("image/*", "video/*")
 
         /** Voice messages: shorter than this is a slip of the finger; the longest for an RCS chat and for MMS. */
         private const val MIN_VOICE_MS = 1_000L
