@@ -53,16 +53,19 @@ data class SharedContent(val text: String, val streams: List<Uri>) {
          * uris of the app's own provider, in order; one that cannot be read
          * (or is too large) is left out. The sharing app's permission to
          * read its uri ends with the share screen, and the copy is what the
-         * conversation then holds until it is sent. Not on the main thread.
+         * conversation then holds until it is sent. [mimeHint] names the type of
+         * a uri that does not say its own. Not on the main thread.
          */
-        fun copyIn(context: Context, streams: List<Uri>): List<Uri> {
+        fun copyIn(context: Context, streams: List<Uri>, mimeHint: String? = null): List<Uri> {
             val root = File(context.cacheDir, DIR)
             purge(root, System.currentTimeMillis())
             return streams.mapNotNull { source ->
                 val dir = File(root, UUID.randomUUID().toString())
                 try {
                     dir.mkdirs()
-                    val file = File(dir, fileName(nameOf(context, source), context.contentResolver.getType(source)))
+                    // [mimeHint]: what the giving app said it is, when its uri does not say (a keyboard's GIF).
+                    val type = runCatching { context.contentResolver.getType(source) }.getOrNull() ?: mimeHint?.takeIf { '*' !in it }
+                    val file = File(dir, fileName(nameOf(context, source), type))
                     val whole = context.contentResolver.openInputStream(source)?.use { input ->
                         file.outputStream().use { out -> copyCapped(input, out, MAX_BYTES) }
                     } ?: false

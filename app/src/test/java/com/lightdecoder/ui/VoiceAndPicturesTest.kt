@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
+import com.lightdecoder.ui.chat.MediaLoader
+import org.junit.Assert.assertNull
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
@@ -103,6 +105,40 @@ class VoiceAndPicturesTest {
                 assertFalse("the attachment bar is cleared", activity.findViewById<View>(R.id.attachmentBar).isShown)
             }
         }
+    }
+
+    @Test
+    fun aGifFromTheKeyboardIsAttachedAndSentAsTheGifItIs() {
+        val (manager, fake) = env.pairedManager()
+        fake.goOnline()
+        manager.awaitIdleForTesting()
+        seedConversation()
+        // What Gboard's GIF search hands over: a uri of its own, readable for a moment, named only by the clip.
+        val gif = GIF
+        val given = Uri.parse("content://com.example.keyboard.provider/gif/42")
+        shadowOf(app.contentResolver).registerInputStream(given, java.io.ByteArrayInputStream(gif))
+        ActivityScenario.launch<ThreadActivity>(RelayIntents.thread(app, "c1").setFlags(0)).use { scenario ->
+            settle()
+            scenario.onActivity { activity ->
+                val input = activity.findViewById<View>(R.id.input)
+                val clip = android.content.ClipData(android.content.ClipDescription("GIF", arrayOf("image/gif")), android.content.ClipData.Item(given))
+                val rest = androidx.core.view.ViewCompat.performReceiveContent(
+                    input,
+                    androidx.core.view.ContentInfoCompat.Builder(clip, androidx.core.view.ContentInfoCompat.SOURCE_INPUT_METHOD).build(),
+                )
+                assertNull("the composer took it", rest)
+            }
+            scenario.waitFor("the GIF attached", timeoutMs = 30_000) { it.findViewById<View>(R.id.attachmentBar).isShown && it.findViewById<View>(R.id.send).isEnabled }
+            scenario.onActivity { it.findViewById<View>(R.id.send).performClick() }
+            env.eventually(manager, what = "the GIF to go out") { fake.sent.size == 1 }
+            assertTrue("sent as a GIF: ${fake.sent.single().fileName}", fake.sent.single().fileName.endsWith(".gif"))
+        }
+    }
+
+    @Test
+    fun aGifIsPlayedWhereAndroidCanPlayIt() {
+        assertTrue(MediaLoader.isGif(GIF))
+        assertFalse(MediaLoader.isGif(png(Color.RED)))
     }
 
     @Test
@@ -316,6 +352,14 @@ class VoiceAndPicturesTest {
             list.getChildAt(i).findViewById<View>(R.id.mediaAudio)?.takeIf { it.visibility == View.VISIBLE }?.let { return it }
         }
         return null
+    }
+
+    private companion object {
+        /** A 1x1 GIF89a, two frames. */
+        val GIF: ByteArray = android.util.Base64.decode(
+            "R0lGODlhAQABAPAAAP8AAP///yH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAQABAAACAkQBACH5BAAKAAAALAAAAAABAAEAAAICRAEAOw==",
+            android.util.Base64.DEFAULT,
+        )
     }
 
     private fun png(color: Int): ByteArray {

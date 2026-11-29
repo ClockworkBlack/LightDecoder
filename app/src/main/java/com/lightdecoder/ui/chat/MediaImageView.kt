@@ -105,6 +105,35 @@ class MediaImageView @JvmOverloads constructor(
         setPreviewEffect(preview)
     }
 
+    /**
+     * Plays [drawable] (an animated GIF) in place of its first frame, which [showPicture] showed:
+     * the same size and corners. It stops when another picture takes its place or the view leaves the screen.
+     */
+    fun showAnimated(drawable: android.graphics.drawable.Drawable) {
+        scaleType = ScaleType.FIT_CENTER
+        background = null
+        showingPreview = false
+        setPreviewEffect(false)
+        setImageDrawable(drawable)
+        (drawable as? android.graphics.drawable.Animatable)?.start()
+    }
+
+    override fun setImageDrawable(drawable: android.graphics.drawable.Drawable?) {
+        val before = this.drawable
+        if (before !== drawable) (before as? android.graphics.drawable.Animatable)?.stop()
+        super.setImageDrawable(drawable)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        (drawable as? android.graphics.drawable.Animatable)?.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        (drawable as? android.graphics.drawable.Animatable)?.stop()
+        super.onDetachedFromWindow()
+    }
+
     /** The preview stays as the best there is (the full picture could not be loaded): stop blurring it. */
     fun settlePreview() {
         setPreviewEffect(false)
@@ -125,6 +154,8 @@ class MediaImageView @JvmOverloads constructor(
         val (naturalW, naturalH) = when {
             mediaWidth > 0 && mediaHeight > 0 -> mediaWidth to mediaHeight
             bitmapDrawable?.bitmap != null -> bitmapDrawable.bitmap.width to bitmapDrawable.bitmap.height
+            drawable is android.graphics.drawable.Animatable && drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0 ->
+                drawable.intrinsicWidth to drawable.intrinsicHeight
             else -> placeholderWidth to placeholderHeight
         }
         var capW = maxWidthPx

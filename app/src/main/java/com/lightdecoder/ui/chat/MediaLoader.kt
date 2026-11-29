@@ -78,6 +78,11 @@ class MediaLoader(
         override fun sizeOf(key: String, value: Bitmap) = (value.byteCount / 1024).coerceAtLeast(1)
     }
     private val jobs = WeakHashMap<ImageView, Job>()
+
+    /** The bytes of GIFs shown (Android 9+), under [keyFor]: played in their bubbles, as on any phone. */
+    private val gifs = object : LruCache<String, ByteArray>(GIF_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ByteArray) = value.size
+    }
     private val permits = Semaphore(PARALLEL)
 
     /** Parts whose download the user stopped (its ring tapped): not fetched again in the bubble until tapped ([allowAgain]). */
@@ -121,6 +126,7 @@ class MediaLoader(
         }
         cache.get(key)?.let {
             show(view, it, standIn = false)
+            gifs.get(key)?.let { bytes -> jobs[view] = scope.launch { animate(view, key, bytes, maxSidePx) } }
             return
         }
         val cachedStandIn = cache.get(standInKey(key))
@@ -161,6 +167,7 @@ class MediaLoader(
                     is Loaded.Picture -> {
                         cache.put(key, result.bitmap)
                         if (view.tag == key) show(view, result.bitmap, standIn = false)
+                        gifs.get(key)?.let { animate(view, key, it, maxSidePx) }
                         null
                     }
                     is Loaded.StandIn -> {
@@ -216,6 +223,16 @@ class MediaLoader(
     fun clearFailures() {
         hadFailures = false
         needsConnection.clear()
+    }
+
+    /**
+     * Plays the GIF [bytes] in [view] (still showing its first frame), no larger than [maxSide]; a
+     * GIF of one frame, or one Android cannot play, stays the picture it is.
+     */
+    private suspend fun animate(view: ImageView, key: String, bytes: ByteArray, maxSide: Int) {
+        if (Build.VERSION.SDK_INT < 28 || view !is MediaImageView) return
+        val drawable = withContext(Dispatchers.IO) { animatedDrawable(bytes, maxSide) } ?: return
+        if (view.tag == key) view.showAnimated(drawable)
     }
 
     private fun show(view: ImageView, bitmap: Bitmap, standIn: Boolean) {
@@ -356,7 +373,11 @@ class MediaLoader(
         } else {
             currentCoroutineContext().ensureActive()
             try {
-                decodePreview(bytes, maxSide)?.let { return Loaded.Picture(it) }
+                decodePreview(bytes, maxSide)?.let {
+                    // A GIF: its first frame now, then played ([animate]).
+                    if (Build.VERSION.SDK_INT >= 28 && isGif(bytes) && bytes.size <= MAX_GIF_BYTES) gifs.put(keyFor(messageId, part), bytes)
+                    return Loaded.Picture(it)
+                }
                 Failure.NOT_A_PICTURE
             } catch (e: OutOfMemoryError) {
                 // Memory was short right now, not "not a picture": try again later.
@@ -396,6 +417,35 @@ class MediaLoader(
 
     companion object {
         private const val PARALLEL = 3
+
+        /** GIFs larger than this are shown still (their first frame). */
+        private const val MAX_GIF_BYTES = 12 * 1024 * 1024
+
+        /** How many bytes of GIFs are kept to play again without reading them. */
+        private const val GIF_CACHE_BYTES = 24 * 1024 * 1024
+
+        internal fun isGif(bytes: ByteArray): Boolean =
+            bytes.size >= 6 && bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte() && bytes[3] == '8'.code.toByte()
+
+        /** [bytes] as a playing picture no larger than [maxSide] on its longest side; null for one frame or none. */
+        @RequiresApi(28)
+        internal fun animatedDrawable(bytes: ByteArray, maxSide: Int): android.graphics.drawable.AnimatedImageDrawable? = try {
+            val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                val w = info.size.width
+                val h = info.size.height
+                val largest = maxOf(w, h)
+                if (largest > maxSide && maxSide > 0) {
+                    decoder.setTargetSize((w.toLong() * maxSide / largest).toInt().coerceAtLeast(1), (h.toLong() * maxSide / largest).toInt().coerceAtLeast(1))
+                }
+            }
+            drawable as? android.graphics.drawable.AnimatedImageDrawable
+        } catch (e: IOException) {
+            null
+        } catch (e: RuntimeException) {
+            null
+        } catch (e: OutOfMemoryError) {
+            null
+        }
         private const val AUTO_DOWNLOAD_MAX = 25L * 1024 * 1024
         private const val MAX_READ = 32L * 1024 * 1024
 
