@@ -135,4 +135,25 @@ class ReplacedConversationTest {
         assertEquals(1, fake.sent.size)
         assertNull(env.repo.conversation("old"))
     }
+
+    @Test
+    fun theReplacementThePhoneAlreadyListedIsUsedWithoutAskingIt() {
+        val (manager, fake) = env.pairedManager()
+        seed("old", 1_000, rcs = true)
+        // The phone's new SMS conversation with Sam, listed already, his number written for people.
+        env.repo.upsertConversation(
+            ConversationDto(id = "sms-new", name = "Sam", type = "SMS", lastMessageTs = 3_000, participants = listOf(me, sam.copy(number = "", formattedNumber = "(555) 123-0000"))),
+        )
+        env.repo.upsertMessage(incoming("reply", "sms-new", 2_500))
+        fake.conversationFor = { throw RelayException(RelayException.NOT_FOUND, "the phone returned no conversation (status UNKNOWN)") }
+        fake.sendAnswers += { _ -> throw RelayException(RelayException.NOT_FOUND, "conversation not found") }
+        fake.goOnline()
+        val tmp = manager.sendText("old", "still there?")
+        env.eventually(manager, what = "sent in the listed one") { fake.sent.size == 2 }
+        assertEquals(listOf("old", "sms-new"), fake.sent.map { it.conversationId })
+        assertTrue("the phone was not asked", fake.conversationsAskedFor.isEmpty())
+        env.eventually(manager, what = "accepted") { env.repo.outbox(tmp)?.status == OutboxStatus.SENT }
+        assertTrue(env.repo.messages("sms-new", limit = 10).any { it.id == "reply" })
+        assertEquals("sms-new", RelayPrefs.movedTo(env.context, "old"))
+    }
 }

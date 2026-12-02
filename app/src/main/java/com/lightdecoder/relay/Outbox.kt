@@ -299,6 +299,7 @@ internal class Outbox(
         val pending = try {
             bridge().startText(row.conversationId, key, row.textBody, row.replyToId.ifEmpty { null })
         } catch (e: RelayException) {
+            noteNotFound(e)
             return Start.Settled(settle(row, verdictFor(e.code), System.currentTimeMillis()))
         }
         return Start.Posted(row, pending)
@@ -617,11 +618,17 @@ internal class Outbox(
                 bridge().sendText(row.conversationId, row.idempotencyKey, row.textBody, row.replyToId.ifEmpty { null })
             }
         } catch (e: RelayException) {
+            noteNotFound(e)
             return verdictFor(e.code)
         } catch (e: OutOfMemoryError) {
             return Verdict.Failed(RelayException.TOO_LARGE)
         }
         return verdictOf(result)
+    }
+
+    /** What the bridge said with a "not found" (its fixed words, such as "conversation not found"), for the problem report. */
+    private fun noteNotFound(e: RelayException) {
+        if (e.code == RelayException.NOT_FOUND && !e.message.isNullOrBlank()) RelayLog.add(context, "The phone said: ${e.message!!.take(80)}")
     }
 
     private fun verdictOf(result: SendResult): Verdict {
