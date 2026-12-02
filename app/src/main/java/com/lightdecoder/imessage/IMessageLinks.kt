@@ -129,6 +129,22 @@ object IMessageLinks {
         )
     }
 
+    /** The phone replaced Messages conversation [from] with [into]: an iMessage chat linked to it by hand stays linked, to [into]. */
+    fun conversationMoved(context: Context, from: String, into: String) {
+        val now = manual(context).toMutableMap()
+        var changed = false
+        for (key in now.keys.toList()) {
+            if (now[key] == from) {
+                now[key] = into
+                changed = true
+            }
+        }
+        if (!changed) return
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(KEY, JSONObject(now as Map<*, *>).toString()).apply()
+        invalidate()
+    }
+
     // --- a short cache, dropped on any change to either archive -----------------------------
 
     @Volatile

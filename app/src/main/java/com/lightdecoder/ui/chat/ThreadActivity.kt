@@ -1002,7 +1002,13 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
             )
             val rows = window.own
             val companionRows = window.companion
-            val moveTo = if (link.service == ChatService.IMESSAGE) BlueBubblesLinks.messagesFor(applicationContext, id) else null
+            // An iMessage chat shown inside a Messages conversation; or a Messages conversation the
+            // phone replaced with a new one (RCS and SMS), whose messages moved there.
+            val moveTo = when {
+                link.service == ChatService.IMESSAGE -> BlueBubblesLinks.messagesFor(applicationContext, id)
+                link.service == ChatService.MESSAGES && conversation == null -> com.lightdecoder.relay.RelayPrefs.movedTo(applicationContext, id)
+                else -> null
+            }
             val iMessageChats = if (link.service == ChatService.IMESSAGE) listOf(id) else chats
             val direct = if (iMessageChats.isEmpty()) null else com.lightdecoder.imessage.direct.DirectLink.get(applicationContext)
             val reachable = if (direct?.active != true) emptySet() else iMessageChats.filterTo(HashSet()) { direct.canSend(it) }

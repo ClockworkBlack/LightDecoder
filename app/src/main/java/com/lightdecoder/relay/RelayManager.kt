@@ -13,6 +13,7 @@ import com.lightdecoder.archive.ContactRow
 import com.lightdecoder.archive.MediaCache
 import com.lightdecoder.archive.MediaRow
 import com.lightdecoder.archive.MessageRow
+import com.lightdecoder.archive.OutboxStatus
 import com.lightdecoder.capture.StickerCapture
 import com.lightdecoder.chat.Capability
 import com.lightdecoder.chat.ChatBackend
@@ -397,6 +398,7 @@ class RelayManager private constructor(
         unconfirmedGiveUpMs = timing.unconfirmedSendGiveUpMs,
         drainLater = ::kickOutboxLater,
         lookupPagePauseMs = timing.backfillPagePauseMs,
+        relocate = ::relocate,
     ) {
         outboxPausedFor = connection.get()
     }
@@ -1006,6 +1008,54 @@ class RelayManager private constructor(
             }
         }
         ContactsResult(repo.contacts(), fromPhone)
+    }
+
+    /**
+     * The phone answered "not found" for one-to-one conversation [conversationId]: Google Messages
+     * keeps its person's messages in another conversation now (it starts a new one when a chat
+     * changes between RCS and SMS). That one is asked for by the person's number, as a new
+     * conversation is ([startConversation]), and everything of [conversationId] moves into it
+     * ([ArchiveRepository.moveConversation]); screens and notices naming the old one open the new one
+     * ([RelayPrefs.movedTo]). Its id, or null when there is no other one (a group is never looked
+     * up this way: asking with its numbers could start another group). Not on the main thread.
+     */
+    internal fun relocate(conversationId: String): String? {
+        val since = gate.epoch()
+        val conversation = repo.conversation(conversationId) ?: return null
+        if (conversation.isGroup) return null
+        val others = repo.participants(conversationId).filter { !it.isMe }
+        val number = others.singleOrNull()?.let { p -> p.number.ifBlank { p.formattedNumber }.trim() }?.takeIf { it.isNotEmpty() } ?: return null
+        val now = try {
+            requireBridge().getOrCreateConversation(listOf(number), null)
+        } catch (e: RelayException) {
+            RelayLog.add(app, "A conversation the phone no longer has could not be looked up again: ${e.code}")
+            return null
+        }
+        if (now.id.isEmpty() || now.id == conversationId) return null
+        val moved = gate.ifCurrent(since) {
+            repo.upsertConversation(now)
+            repo.moveConversation(conversationId, now.id).also {
+                RelayPrefs.noteMoved(app, conversationId, now.id)
+                com.lightdecoder.imessage.IMessageLinks.conversationMoved(app, conversationId, now.id)
+            }
+        } ?: return null
+        RelayLog.add(app, "A conversation the phone replaced was found under its new id: $moved message(s) moved there")
+        return now.id
+    }
+
+    /**
+     * Sends that failed "not found" before [relocate] existed (or while it could not ask): their
+     * conversations are looked up again, once per connection, and moved; the sends wait there, as
+     * failed, for the user's Retry (nothing old goes out by itself).
+     */
+    private fun relocateLost() {
+        val lost = runCatching { repo.allOutbox() }.getOrDefault(emptyList())
+            .filter { it.status == OutboxStatus.FAILED && it.lastError == RelayException.NOT_FOUND }
+            .map { it.conversationId }.distinct()
+        for (id in lost) {
+            if (!canSend()) return
+            relocate(id)
+        }
     }
 
     /** Opens (or creates) the conversation with these numbers and returns its id. */
@@ -1872,7 +1922,12 @@ class RelayManager private constructor(
             // Under syncs: Disconnect, Unpair and the like cancel it with the connection.
             scope.launch(syncs) {
                 // Failed: the next "online" of this connection (the phone answering again) retries.
-                if (!initialSync(current)) syncedConnection.compareAndSet(current, -1L)
+                try {
+                    if (!initialSync(current)) syncedConnection.compareAndSet(current, -1L)
+                } finally {
+                    // Also when the sync did not get through: sends stuck on a replaced conversation are a separate matter.
+                    if (connection.get() == current) runCatching { relocateLost() }
+                }
             }
         }
         if (settingsConnection == current || settingsSeeded) {

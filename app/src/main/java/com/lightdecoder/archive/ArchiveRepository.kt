@@ -1160,6 +1160,40 @@ class ArchiveRepository private constructor(
     }
 
     /**
+     * The phone no longer has conversation [from] and keeps its person's messages in [into] now
+     * (Google Messages starts a new conversation when a chat changes between RCS and SMS, and the
+     * old id then answers "not found"): everything of [from] moves into [into], its messages (the
+     * local copies of sends with them), its queued sends, its search entries, and whether it was
+     * pinned or muted; then [from] goes. [into] must be stored already. Returns how many messages
+     * moved; 0 (and nothing changed) when [from] is not stored or is [into].
+     */
+    fun moveConversation(from: String, into: String): Int = write { b ->
+        if (from == into) return@write 0
+        val db = b.db
+        val old = query(db, "SELECT pinned, muted FROM conversations WHERE conversation_id = ?", arrayOf(from)) { it.getInt(0) to it.getInt(1) }
+            .firstOrNull() ?: return@write 0
+        if (query(db, "SELECT 1 FROM conversations WHERE conversation_id = ?", arrayOf(into)) { 1 }.isEmpty()) return@write 0
+        val ids = arrayOf(into, from)
+        val moved = db.update("messages", ContentValues().apply { put("conversation_id", into) }, "conversation_id = ?", arrayOf(from))
+        db.execSQL("UPDATE messages_fts SET conversation_id = ? WHERE conversation_id = ?", ids)
+        db.execSQL("UPDATE outbox_queue SET conversation_id = ? WHERE conversation_id = ?", ids)
+        if (old.first != 0 || old.second != 0) {
+            db.execSQL(
+                "UPDATE conversations SET pinned = MAX(pinned, ?), muted = MAX(muted, ?), updated_at = ? WHERE conversation_id = ?",
+                arrayOf<Any>(old.first, old.second, b.now, into),
+            )
+        }
+        // Its participants and sync state go with it (ON DELETE CASCADE); its messages are no longer in it.
+        db.delete("conversations", "conversation_id = ?", arrayOf(from))
+        b.changed(Kind.CONVERSATIONS, from)
+        b.changed(Kind.CONVERSATIONS, into)
+        b.changed(Kind.MESSAGES, from)
+        b.changed(Kind.MESSAGES, into)
+        b.changed(Kind.OUTBOX, into)
+        moved
+    }
+
+    /**
      * The phone deleted (or trashed) a conversation: it is kept here, in the
      * local deleted folder, with everything else as it was. One not stored
      * yet is not created for that.
