@@ -1023,25 +1023,55 @@ class RelayManager private constructor(
         val since = gate.epoch()
         val conversation = repo.conversation(conversationId) ?: return null
         if (conversation.isGroup) return null
-        val others = repo.participants(conversationId).filter { !it.isMe }
-        val number = others.singleOrNull()?.let { p -> p.number.ifBlank { p.formattedNumber }.trim() }?.takeIf { it.isNotEmpty() } ?: return null
-        val now = try {
-            requireBridge().getOrCreateConversation(listOf(number), null)
-        } catch (e: RelayException) {
-            RelayLog.add(app, "A conversation the phone no longer has could not be looked up again: ${e.code}")
-            return null
+        val other = repo.participants(conversationId).filter { !it.isMe }.singleOrNull() ?: return null
+        val spellings = listOf(other.number, other.formattedNumber).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        val key = spellings.firstNotNullOfOrNull { com.lightdecoder.imessage.IMessageAddress.key(it) } ?: return null
+        // First the conversations the phone listed: Google Messages has usually listed the new one
+        // already (the person's replies are in it), and nothing needs asking.
+        val listed = runCatching { repo.conversations(null) }.getOrDefault(emptyList())
+            .filter { it.id != conversationId && !it.isGroup && it.folderEnum != Folder.DELETED }
+            .filter { c ->
+                repo.participants(c.id).filter { !it.isMe }.singleOrNull()?.let { p ->
+                    listOf(p.number, p.formattedNumber).any { n -> n.isNotBlank() && com.lightdecoder.imessage.IMessageAddress.sameKey(com.lightdecoder.imessage.IMessageAddress.key(n), key) }
+                } == true
+            }
+            .maxByOrNull { it.lastMessageTs }
+        val now: ConversationDto? = if (listed != null) {
+            null
+        } else {
+            // Else the phone is asked, by the number as stored and as written for people, as a new conversation is.
+            var found: ConversationDto? = null
+            for (number in (listOfNotNull(key.takeIf { it.startsWith("+") }) + spellings).distinct()) {
+                found = try {
+                    requireBridge().getOrCreateConversation(listOf(number), null).takeIf { it.id.isNotEmpty() && it.id != conversationId }
+                } catch (e: RelayException) {
+                    RelayLog.add(app, "A conversation the phone no longer has could not be looked up again: ${e.code}" + detailOf(e))
+                    if (e.code != RelayException.NOT_FOUND) return null
+                    null
+                }
+                if (found != null) break
+            }
+            found ?: return null
         }
-        if (now.id.isEmpty() || now.id == conversationId) return null
+        val into = listed?.id ?: now!!.id
         val moved = gate.ifCurrent(since) {
-            repo.upsertConversation(now)
-            repo.moveConversation(conversationId, now.id).also {
-                RelayPrefs.noteMoved(app, conversationId, now.id)
-                com.lightdecoder.imessage.IMessageLinks.conversationMoved(app, conversationId, now.id)
+            now?.let { repo.upsertConversation(it) }
+            repo.moveConversation(conversationId, into).also {
+                RelayPrefs.noteMoved(app, conversationId, into)
+                com.lightdecoder.imessage.IMessageLinks.conversationMoved(app, conversationId, into)
             }
         } ?: return null
-        RelayLog.add(app, "A conversation the phone replaced was found under its new id: $moved message(s) moved there")
-        return now.id
+        RelayLog.add(
+            app,
+            "A conversation the phone replaced was found " + (if (listed != null) "among the listed ones" else "by asking the phone") +
+                ": $moved message(s) moved there",
+        )
+        return into
     }
+
+    /** The bridge's own words for a "not found" (fixed texts such as "conversation not found", nothing of anyone's). */
+    private fun detailOf(e: RelayException): String =
+        if (e.code == RelayException.NOT_FOUND && !e.message.isNullOrBlank()) " (${e.message!!.take(80)})" else ""
 
     /**
      * Sends that failed "not found" before [relocate] existed (or while it could not ask): their
@@ -1053,7 +1083,8 @@ class RelayManager private constructor(
             .filter { it.status == OutboxStatus.FAILED && it.lastError == RelayException.NOT_FOUND }
             .map { it.conversationId }.distinct()
         for (id in lost) {
-            if (!canSend()) return
+            // Only the link has to be up (looking up and moving needs no open send gate).
+            if (!_state.value.isOnline) return
             relocate(id)
         }
     }

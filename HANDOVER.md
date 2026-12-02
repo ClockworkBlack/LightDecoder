@@ -8,6 +8,20 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.8 (versionCode 93) - hotfix: the replaced conversation found among the listed ones
+
+The owner's report on 0.5.73.7: `relocate` ran (on connecting and on each send) but the phone
+answered its `getOrCreateConversation` with `not_found` as well, so nothing moved.
+
+- `RelayManager.relocate` now looks first among the conversations the phone listed (one-to-one, not
+  deleted, the same person by `IMessageAddress.key`/`sameKey` of number or formatted number), the
+  newest; only without one is the phone asked, by the E.164 number first, then each stored spelling.
+- The bridge's own words for a `not_found` (fixed texts: "conversation not found", "the phone
+  returned no conversation (status …)", "http 404") are in the activity log now ("The phone said:"),
+  for the next report.
+- `relocateLost` waits only for the link to be online (not the send gate), so it is not skipped.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 94**.
+
 ## 0.5.73.7 (versionCode 92) - hotfix: texts to a conversation Google Messages replaced
 
 The owner's report (Dec 1): texts to an Android contact failed, and their replies did not show.
