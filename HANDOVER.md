@@ -18,6 +18,9 @@ reports (`isClientSilenced`, the input device); at the end its length, the loude
 (`getMaxAmplitude` every 250 ms) and the share of checks that heard sound; "ALL SILENCE" when the
 loudest is 0. Start failures by exception class. Nothing of what was said.
 Next full update from the 0.5.74 line: **0.5.76 / versionCode 98**.
+Known flaky under the full suite (passes alone): FaceTimeCallsTest
+`theCameraPausesWhileNoCallScreenIsInSightAndComesBackWithIt` (a count of camera starts is one higher
+under load), RelayLimitsTest `theLastSettingsAreKeptSeededBeforeConnectingAndOpenTheSendGate`.
 
 ## 0.5.73.11 (versionCode 96) - voice messages play on in the background; record one during a Teams call
 
