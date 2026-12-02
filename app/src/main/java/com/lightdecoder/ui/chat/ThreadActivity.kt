@@ -319,8 +319,8 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
 
     // --- voice messages ---
 
-    /** Plays voice messages inside their bubbles, one at a time. */
-    private val voicePlayer = VoicePlayer()
+    /** Plays voice messages inside their bubbles, one at a time: the app's one player, which plays on in the background. */
+    private val voicePlayer: VoicePlayer get() = VoicePlayer.shared
 
     /** The recording under way, its file and when it started; null when not recording. */
     private var recorder: VoiceRecorder? = null
@@ -574,7 +574,7 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
             clearReply()
             clearAttachment()
             cancelRecording(quietly = true)
-            voicePlayer.release()
+            // A voice message playing goes on (its notice has the controls).
             submitSeq++
             pendingScrollTo = null
             if (otherService) switchService(service) else adapter.submitList(emptyList())
@@ -635,7 +635,7 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         ChatVisibility.leave(manager)
         ArchiveEvents.unregister(onArchiveChange)
         readerInstance?.stop()
-        voicePlayer.pause()
+        // A voice message playing goes on in the background, with its notice (VoicePlaybackService).
         super.onStop()
     }
 
@@ -646,7 +646,6 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         threadPanel?.dismiss()
         threadPanel = null
         cancelRecording(quietly = true)
-        voicePlayer.release()
         readerInstance?.shutdown()
         readerInstance = null
         if (::effectPlayer.isInitialized) effectPlayer.cancel()
@@ -1915,7 +1914,26 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         if (!binding.voiceMessage.isEnabled || recorder != null) return
         val granted = androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) ==
             android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (granted) startRecording() else askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO)
+        if (!granted) {
+            askMicrophone.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        // Another app's call (Teams and the like) has the microphone: without the accessibility
+        // service Android would give this recording silence. Said first, with the way to turn it on.
+        if (com.lightdecoder.media.CallMic.inCall(this) && !com.lightdecoder.media.CallMic.accessOn(this)) {
+            confirmDialog?.dismiss()
+            confirmDialog = MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.chat_voice_in_call_title)
+                .setMessage(R.string.chat_voice_in_call_body)
+                .setPositiveButton(R.string.chat_voice_in_call_settings) { _, _ ->
+                    runCatching { startActivity(com.lightdecoder.media.CallMic.settingsIntent()) }
+                }
+                .setNeutralButton(R.string.chat_voice_in_call_anyway) { _, _ -> startRecording() }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+            return
+        }
+        startRecording()
     }
 
     /** Where recordings are made; ones more than a day old (sent long ago, or left by a crash) are removed. */
@@ -1939,6 +1957,9 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
                     toast(getString(R.string.chat_voice_max_reached))
                 }
             }
+        }
+        r.onSilenced = { silenced ->
+            if (silenced) runOnUiThread { if (recorder === r) toast(getString(R.string.chat_voice_silenced)) }
         }
         voicePlayer.pause()
         if (!r.start(file, maxMs)) {
@@ -2059,17 +2080,27 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         // Already loaded: play/pause at once, with no download.
         if (voicePlayer.state.value.key == key) {
             voicePlayer.toggle(key, File(part.localPath))
+            if (voicePlayer.state.value.playing) showPlayback(row)
             return
         }
         val forConversation = conversationId
         lifecycleScope.launch {
             val file = audioFileFor(row, part) ?: return@launch
             if (conversationId != forConversation) return@launch
-            if (voicePlayer.toggle(key, file)) return@launch
+            if (voicePlayer.toggle(key, file)) {
+                showPlayback(row)
+                return@launch
+            }
             // An iPhone's voice message in a codec this phone cannot play: another app may.
             if (file.extension.equals("caf", ignoreCase = true)) openWithOtherApp(file, com.lightdecoder.media.CafAudio.MIME)
             else toast(getString(R.string.chat_voice_cannot_play))
         }
+    }
+
+    /** The notice of the voice message now playing, which keeps it playing in other apps ([VoicePlaybackService]). */
+    private fun showPlayback(row: MessageRow) {
+        val who = if (row.isOutgoing) getString(R.string.chat_you) else row.senderName.ifBlank { supportActionBar?.title?.toString().orEmpty() }
+        VoicePlaybackService.start(this, if (who.isBlank()) getString(R.string.voice_playback_title) else getString(R.string.voice_playback_from, who))
     }
 
     override fun onAudioSeek(row: MessageRow, part: MediaRow, positionMs: Int) =
