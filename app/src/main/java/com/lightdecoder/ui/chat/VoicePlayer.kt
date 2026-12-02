@@ -14,6 +14,9 @@ import java.io.File
  * and can move. Lengths learnt by playing are remembered, so a bubble shows
  * its length again after it has been played once.
  *
+ * One for the whole app ([shared]): a voice message goes on playing when its conversation is left or
+ * the app goes to the background, with its notice and controls ([VoicePlaybackService]).
+ *
  * Main thread only.
  */
 class VoicePlayer(
@@ -58,6 +61,13 @@ class VoicePlayer(
             return true
         }
         return play(key, file)
+    }
+
+    /** Plays on from where the loaded one was paused (the notice's Play). */
+    fun resume() {
+        val p = player ?: return
+        if (_state.value.key == null || _state.value.playing) return
+        resume(p)
     }
 
     /** Moves [key] to [positionMs] if it is the one loaded. */
@@ -144,6 +154,19 @@ class VoicePlayer(
 
     companion object {
         private const val TICK_MS = 200L
+
+        @Volatile
+        private var sharedPlayer: VoicePlayer? = null
+
+        /** The app's one player (made on first use, on the main thread). */
+        val shared: VoicePlayer
+            get() = sharedPlayer ?: synchronized(this) { sharedPlayer ?: VoicePlayer().also { sharedPlayer = it } }
+
+        /** Tests only: a fresh shared player. */
+        internal fun resetSharedForTesting() {
+            sharedPlayer?.release()
+            sharedPlayer = null
+        }
 
         /** The key of a media part. */
         fun keyOf(messageId: String, partId: String) = "$messageId/$partId"

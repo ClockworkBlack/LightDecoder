@@ -481,4 +481,24 @@
     <string name="chat_services_menu">Choose a tab</string>
     <string name="chat_switcher_description">%1$s. Choose another app</string>
     <string name="chat_switcher_item_count">%1$s · %2$d</string>
+    <!-- Voice messages during another app's call (media/CallMic) -->
+    <string name="mic_access_label">LightDecoder: record voice messages during calls</string>
+    <string name="mic_access_summary">Lets LightDecoder record your voice for a voice message while another app is in a call.</string>
+    <string name="mic_access_description">While Teams, WhatsApp or a phone call is in a call, Android gives the microphone only to the call. With this on, LightDecoder can record a voice message from your microphone while its screen is open, during the call. It records only your voice when you hold the voice message button, never the call. It reads nothing on your screen and does nothing else.</string>
+    <string name="chat_voice_in_call_title">Record during the call?</string>
+    <string name="chat_voice_in_call_body">Another app is in a call, so Android gives it the microphone and a voice message here would be silent. Turn on "LightDecoder: record voice messages during calls" in Accessibility (once), then record again: only your voice is recorded, not the call.
+
+If Android says the setting is restricted: App info for LightDecoder, then the ⋮ menu, then Allow restricted settings.</string>
+    <string name="chat_voice_in_call_settings">Open Accessibility</string>
+    <string name="chat_voice_in_call_anyway">Record anyway</string>
+    <string name="chat_voice_silenced">The call has the microphone: this recording is silent. Turn on "Record voice messages during calls" in Accessibility.</string>
+    <!-- A voice message playing in the background (ui/chat/VoicePlaybackService) -->
+    <string name="voice_playback_channel">Voice message playing</string>
+    <string name="voice_playback_title">Voice message</string>
+    <string name="voice_playback_from">Voice message from %1$s</string>
+    <string name="voice_playback_playing">Playing</string>
+    <string name="voice_playback_paused">Paused</string>
+    <string name="voice_playback_play">Play</string>
+    <string name="voice_playback_pause">Pause</string>
+    <string name="voice_playback_stop">Stop</string>
 </resources>

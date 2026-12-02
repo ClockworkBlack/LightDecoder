@@ -87,6 +87,7 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
@@ -475,6 +476,30 @@
             android:name=".ui.mail.MailComposeActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
+
+        <!-- A voice message playing on while another app is used: its notice and controls (ui/chat/VoicePlaybackService). -->
+        <service
+            android:name=".ui.chat.VoicePlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!--
+            "Record voice messages during calls" (media/CallMic): turned on by the user in Android's
+            accessibility settings, it lets a voice message be recorded while another app is in a
+            call. It asks for no events and reads no screen; only the system can bind it.
+        -->
+        <service
+            android:name=".media.MicAccessService"
+            android:exported="true"
+            android:label="@string/mic_access_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/mic_access_service" />
+        </service>
 
         <!-- Checks Gmail for new email about every 15 minutes (JobScheduler; only the system binds it). -->
         <service

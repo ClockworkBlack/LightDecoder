@@ -47,6 +47,27 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
   Device checks are in SPEC2 section 8 and in the owner's 0.5.74 checklist.
 - Unit tests: 2055 (4 skipped), all passing. Not built: Find My, FaceTime links, sharing this
   phone's screen, adding people mid-call, Live Photo sending, Apple-side sign-out.
+## 0.5.73.11 (versionCode 96) - voice messages play on in the background; record one during a Teams call
+
+- **Background playback.** `VoicePlayer.shared` (one for the app) instead of one per thread screen;
+  `ThreadActivity` no longer pauses on stop nor releases on a switch or destroy. `VoicePlaybackService`
+  (foreground, `mediaPlayback`): a MediaStyle notice ("Voice message from …", Pause/Play, Stop; the
+  lock screen's and a headset's buttons through a `MediaSession`), started on play
+  (`VoicePlaybackService.start`); it ends when the player is released or the message ends; paused,
+  the notice stays (not foreground). Pauses on audio focus loss (a call) and on headphones out.
+- **Recording during another app's call** (owner: record their own voice for a voice message while in
+  a Teams meeting, mic muted there; not the call). Android silences ordinary apps' capture while a
+  call has MODE_IN_COMMUNICATION/IN_CALL; AOSP `AudioPolicyService::updateUidStates_l` allows an
+  accessibility-service uid that is on TOP with source VOICE_RECOGNITION. `media/CallMic` +
+  `MicAccessService` (an accessibility service that asks for no events and reads nothing; the user
+  turns it on once: "LightDecoder: record voice messages during calls"). During a call the recorder
+  uses VOICE_RECOGNITION (the microphone only); not turned on, the record button explains and opens
+  Accessibility (Android 13+: "Allow restricted settings" for a sideloaded app). `MediaVoiceRecorder`
+  reports `isClientSilenced` (API 29+) and the screen says so. **Not tried on the Fold:** Samsung may
+  change the audio policy.
+- Tests: VoiceAndPicturesTest (two new).
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 97**.
+
 ## 0.5.73.10 (versionCode 95) - hotfix: the phone's copies of this chat's messages were dropped
 
 The report on 0.5.73.9: the seeded sends worked (all eight SENT, the phone said OUTGOING_DELIVERED),

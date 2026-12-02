@@ -23,6 +23,14 @@ interface VoiceRecorder {
     /** Called once if the recording stops by itself at the maximum length. */
     var onMaxDuration: (() -> Unit)?
 
+    /**
+     * Called (on any thread) when Android starts or stops giving this recording silence, as it
+     * does while another app's call has the microphone ([com.lightdecoder.media.CallMic]).
+     */
+    var onSilenced: ((Boolean) -> Unit)?
+        get() = null
+        set(@Suppress("UNUSED_PARAMETER") value) {}
+
     companion object {
         /** How it is made; tests replace it. */
         @Volatile
@@ -38,13 +46,17 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
     private var recorder: MediaRecorder? = null
     private var file: File? = null
     override var onMaxDuration: (() -> Unit)? = null
+    override var onSilenced: ((Boolean) -> Unit)? = null
+    private var silenceWatch: Any? = null
 
     override fun start(file: File, maxDurationMs: Int): Boolean {
         cancel()
         file.parentFile?.mkdirs()
         val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
         return try {
-            r.setAudioSource(MediaRecorder.AudioSource.MIC)
+            // During another app's call: the voice recognition input, the only one Android lets
+            // LightDecoder record from then (with its accessibility service on). Only the microphone.
+            r.setAudioSource(com.lightdecoder.media.CallMic.source(context))
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioChannels(1)
@@ -56,6 +68,7 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
                 if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) onMaxDuration?.invoke()
             }
             r.prepare()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) watchSilence(r)
             r.start()
             recorder = r
             this.file = file
@@ -73,6 +86,7 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
         val f = file
         recorder = null
         file = null
+        unwatch(r)
         val ok = try {
             r.stop()
             true
@@ -94,6 +108,7 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
         val f = file
         recorder = null
         file = null
+        unwatch(r)
         try {
             r.stop()
         } catch (e: RuntimeException) {
@@ -102,6 +117,36 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
             r.release()
         }
         f?.delete()
+    }
+
+    /** Tells [onSilenced] when Android silences this recording (another app's call has the microphone), or stops. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun watchSilence(r: MediaRecorder) {
+        val callback = object : android.media.AudioManager.AudioRecordingCallback() {
+            private var silenced: Boolean? = null
+            override fun onRecordingConfigChanged(configs: MutableList<android.media.AudioRecordingConfiguration>?) {
+                val mine = r.activeRecordingConfiguration ?: return
+                val now = mine.isClientSilenced
+                if (now != silenced) {
+                    silenced = now
+                    onSilenced?.invoke(now)
+                }
+            }
+        }
+        try {
+            r.registerAudioRecordingCallback(java.util.concurrent.Executors.newSingleThreadExecutor(), callback)
+            silenceWatch = callback
+        } catch (e: RuntimeException) {
+            // Not told then; the recording itself is not affected.
+        }
+    }
+
+    private fun unwatch(r: MediaRecorder) {
+        val callback = silenceWatch ?: return
+        silenceWatch = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { r.unregisterAudioRecordingCallback(callback as android.media.AudioManager.AudioRecordingCallback) }
+        }
     }
 
     private companion object {

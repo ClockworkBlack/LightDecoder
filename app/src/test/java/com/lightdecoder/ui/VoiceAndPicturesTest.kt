@@ -74,6 +74,8 @@ class VoiceAndPicturesTest {
     @After
     fun tearDown() {
         VoiceRecorder.factory = defaultRecorder
+        VoicePlayer.resetSharedForTesting()
+        app.getSystemService(android.media.AudioManager::class.java).mode = android.media.AudioManager.MODE_NORMAL
         ShadowMediaPlayer.resetStaticState()
         env.tearDown()
         ArchiveRepository.resetForTesting()
@@ -270,6 +272,66 @@ class VoiceAndPicturesTest {
                 val row = audioRow(activity)!!
                 assertEquals("paused", activity.getString(R.string.chat_voice_play), row.findViewById<View>(R.id.audioPlay).contentDescription)
             }
+        }
+    }
+
+    @Test
+    fun aVoiceMessagePlaysOnWhenTheConversationIsLeftWithItsNotice() {
+        env.pairedManager()
+        seedConversation()
+        val file = seedVoiceMessage("v1", 1_000)
+        ShadowMediaPlayer.addMediaInfo(DataSource.toDataSource(file.path), ShadowMediaPlayer.MediaInfo(65_000, 0))
+        ActivityScenario.launch<ThreadActivity>(RelayIntents.thread(app, "c1").setFlags(0)).use { scenario ->
+            scenario.waitFor("the voice message") { audioRow(it) != null }
+            scenario.onActivity { audioRow(it)!!.findViewById<View>(R.id.audioPlay).performClick() }
+            scenario.waitFor("it to play") { VoicePlayer.shared.state.value.playing }
+            // The notice that keeps it playing in other apps.
+            val started = shadowOf(app).nextStartedService
+            assertEquals(com.lightdecoder.ui.chat.VoicePlaybackService::class.java.name, started?.component?.className)
+            assertEquals("Voice message from Alice", com.lightdecoder.ui.chat.VoicePlaybackService.title)
+            // The user goes to another app, then the screen goes away: it plays on.
+            scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            assertTrue("still playing in the background", VoicePlayer.shared.state.value.playing)
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue("still playing with the screen gone", VoicePlayer.shared.state.value.playing)
+        VoicePlayer.shared.pause()
+        assertFalse(VoicePlayer.shared.state.value.playing)
+        VoicePlayer.shared.resume()
+        assertTrue("the notice's Play goes on", VoicePlayer.shared.state.value.playing)
+    }
+
+    @Test
+    fun duringAnotherAppsCallTheRecordingComesFromTheVoiceInputOnceTheUserTurnedItOn() {
+        val audio = app.getSystemService(android.media.AudioManager::class.java)
+        assertFalse(com.lightdecoder.media.CallMic.inCall(app))
+        assertEquals(android.media.MediaRecorder.AudioSource.MIC, com.lightdecoder.media.CallMic.source(app))
+        // A Teams call, muted or not: the call has the audio.
+        audio.mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+        assertTrue(com.lightdecoder.media.CallMic.inCall(app))
+        assertEquals(android.media.MediaRecorder.AudioSource.VOICE_RECOGNITION, com.lightdecoder.media.CallMic.source(app))
+        env.pairedManager()
+        seedConversation()
+        ActivityScenario.launch<ThreadActivity>(RelayIntents.thread(app, "c1").setFlags(0)).use { scenario ->
+            settle()
+            scenario.waitFor("the record button") { it.findViewById<View>(R.id.voiceMessage).isShown && it.findViewById<View>(R.id.voiceMessage).isEnabled }
+            // Not turned on yet: said first, nothing recorded.
+            scenario.onActivity { it.findViewById<View>(R.id.voiceMessage).performClick() }
+            settle()
+            assertFalse("not recording into silence", recorder.recording)
+            val dialog = org.robolectric.shadows.ShadowDialog.getLatestDialog() as androidx.appcompat.app.AlertDialog
+            assertTrue(dialog.isShowing)
+            dialog.dismiss()
+            // Turned on in Accessibility: it records at once.
+            android.provider.Settings.Secure.putString(
+                app.contentResolver, android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                android.content.ComponentName(app, com.lightdecoder.media.MicAccessService::class.java).flattenToString(),
+            )
+            assertTrue(com.lightdecoder.media.CallMic.accessOn(app))
+            scenario.onActivity { it.findViewById<View>(R.id.voiceMessage).performClick() }
+            settle()
+            assertTrue("recording during the call", recorder.recording)
         }
     }
 
