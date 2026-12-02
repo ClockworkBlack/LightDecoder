@@ -80,6 +80,12 @@ object ProblemReport {
         val imLog = com.lightdecoder.imessage.IMessageLog.read(app)
         if (imLog.isEmpty()) appendLine("(nothing logged yet)") else imLog.take(LOG_LINES).forEach { appendLine(it) }
         appendLine()
+        appendLine("== Voice messages ==")
+        appendLine("Phone: ${Build.MANUFACTURER} ${Build.MODEL}, build ${Build.DISPLAY}")
+        appendLine("Now: ${com.lightdecoder.media.VoiceLog.situation(app)}")
+        val voiceLog = com.lightdecoder.media.VoiceLog.read(app)
+        if (voiceLog.isEmpty()) appendLine("(nothing recorded yet)") else voiceLog.take(LOG_LINES).forEach { appendLine(it) }
+        appendLine()
         appendLine("Gmail tab: ${if (Features.GMAIL) "on" else "paused"}")
     }
 
