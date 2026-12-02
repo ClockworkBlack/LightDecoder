@@ -336,6 +336,16 @@ class VoiceAndPicturesTest {
     }
 
     @Test
+    fun theProblemReportSaysHowVoiceRecordingsWent() {
+        app.getSystemService(android.media.AudioManager::class.java).mode = android.media.AudioManager.MODE_IN_COMMUNICATION
+        com.lightdecoder.media.VoiceLog.add(app, "Recording stopped after 4s: loudest 0 of 32767, sound heard in 0% of checks")
+        val report = com.lightdecoder.ui.ProblemReport.build(app)
+        assertTrue(report.contains("== Voice messages =="))
+        assertTrue(report.contains("audio in an app's call; during-calls switch off"))
+        assertTrue(report.contains("loudest 0 of 32767"))
+    }
+
+    @Test
     fun clockReadsMinutesAndSeconds() {
         assertEquals("0:00", VoicePlayer.clock(0))
         assertEquals("0:03", VoicePlayer.clock(2_600))

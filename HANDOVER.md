@@ -47,6 +47,20 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
   Device checks are in SPEC2 section 8 and in the owner's 0.5.74 checklist.
 - Unit tests: 2055 (4 skipped), all passing. Not built: Find My, FaceTime links, sharing this
   phone's screen, adding people mid-call, Live Photo sending, Apple-side sign-out.
+## 0.5.73.12 (versionCode 97) - voice recording log in the problem report
+
+To tell whether the Fold (Samsung's audio policy) gives LightDecoder the microphone during another
+app's call: `media/VoiceLog` (voice-log.txt, 80 lines) and a "== Voice messages ==" section of the
+problem report (phone build, the audio mode now, the during-calls switch, recordings going on).
+`MediaVoiceRecorder` logs each recording: its input and the situation at start; each change Android
+reports (`isClientSilenced`, the input device); at the end its length, the loudest level
+(`getMaxAmplitude` every 250 ms) and the share of checks that heard sound; "ALL SILENCE" when the
+loudest is 0. Start failures by exception class. Nothing of what was said.
+Next full update from the 0.5.74 line: **0.5.76 / versionCode 98**.
+Known flaky under the full suite (passes alone): FaceTimeCallsTest
+`theCameraPausesWhileNoCallScreenIsInSightAndComesBackWithIt` (a count of camera starts is one higher
+under load), RelayLimitsTest `theLastSettingsAreKeptSeededBeforeConnectingAndOpenTheSendGate`.
+
 ## 0.5.73.11 (versionCode 96) - voice messages play on in the background; record one during a Teams call
 
 - **Background playback.** `VoicePlayer.shared` (one for the app) instead of one per thread screen;

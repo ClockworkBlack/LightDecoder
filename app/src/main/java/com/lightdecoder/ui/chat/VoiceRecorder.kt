@@ -49,14 +49,37 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
     override var onSilenced: ((Boolean) -> Unit)? = null
     private var silenceWatch: Any? = null
 
+    // What the problem report says of this recording (media/VoiceLog): how loud it got, and when.
+    private val loudness = android.os.Handler(android.os.Looper.getMainLooper())
+    private var peak = 0
+    private var checks = 0
+    private var heard = 0
+    private var startedAt = 0L
+    private val sample = object : Runnable {
+        override fun run() {
+            val r = recorder ?: return
+            val level = try { r.maxAmplitude } catch (e: RuntimeException) { 0 }
+            checks++
+            if (level > HEARD_LEVEL) heard++
+            if (level > peak) peak = level
+            loudness.postDelayed(this, SAMPLE_MS)
+        }
+    }
+
     override fun start(file: File, maxDurationMs: Int): Boolean {
         cancel()
         file.parentFile?.mkdirs()
         val r = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(context) else @Suppress("DEPRECATION") MediaRecorder()
+        val source = com.lightdecoder.media.CallMic.source(context)
+        com.lightdecoder.media.VoiceLog.add(
+            context,
+            "Recording started from the ${if (source == MediaRecorder.AudioSource.VOICE_RECOGNITION) "voice input (during a call)" else "microphone"}; " +
+                com.lightdecoder.media.VoiceLog.situation(context),
+        )
         return try {
             // During another app's call: the voice recognition input, the only one Android lets
             // LightDecoder record from then (with its accessibility service on). Only the microphone.
-            r.setAudioSource(com.lightdecoder.media.CallMic.source(context))
+            r.setAudioSource(source)
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
             r.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
             r.setAudioChannels(1)
@@ -72,9 +95,15 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
             r.start()
             recorder = r
             this.file = file
+            peak = 0
+            checks = 0
+            heard = 0
+            startedAt = android.os.SystemClock.elapsedRealtime()
+            loudness.postDelayed(sample, SAMPLE_MS)
             true
         } catch (e: Exception) {
             // IllegalStateException, IOException, or RuntimeException("start failed") when the mic is busy.
+            com.lightdecoder.media.VoiceLog.add(context, "Recording could not start: ${e.javaClass.simpleName}")
             r.release()
             file.delete()
             false
@@ -84,6 +113,7 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
     override fun stop(): Boolean {
         val r = recorder ?: return false
         val f = file
+        logEnd("stopped")
         recorder = null
         file = null
         unwatch(r)
@@ -106,6 +136,7 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
     override fun cancel() {
         val r = recorder ?: return
         val f = file
+        logEnd("thrown away")
         recorder = null
         file = null
         unwatch(r)
@@ -129,6 +160,13 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
                 val now = mine.isClientSilenced
                 if (now != silenced) {
                     silenced = now
+                    val at = (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0) / 1000
+                    com.lightdecoder.media.VoiceLog.add(
+                        context,
+                        "Android ${if (now) "SILENCED" else "gave sound to"} the recording at ${at}s, from " +
+                            (mine.audioDevice?.let { com.lightdecoder.media.VoiceLog.deviceName(it.type) } ?: "an unknown input") +
+                            "; " + com.lightdecoder.media.VoiceLog.situation(context),
+                    )
                     onSilenced?.invoke(now)
                 }
             }
@@ -141,6 +179,18 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
         }
     }
 
+    /** The recording's last line in the log: how long, how loud, and whether it is kept. */
+    private fun logEnd(kept: String) {
+        loudness.removeCallbacks(sample)
+        val seconds = (android.os.SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(0) / 1000
+        val share = if (checks == 0) 0 else heard * 100 / checks
+        com.lightdecoder.media.VoiceLog.add(
+            context,
+            "Recording $kept after ${seconds}s: loudest $peak of 32767, sound heard in $share% of checks" +
+                if (checks > 0 && peak == 0) " (ALL SILENCE: the phone did not give LightDecoder the microphone)" else "",
+        )
+    }
+
     private fun unwatch(r: MediaRecorder) {
         val callback = silenceWatch ?: return
         silenceWatch = null
@@ -151,6 +201,10 @@ internal class MediaVoiceRecorder(private val context: Context) : VoiceRecorder 
 
     private companion object {
         const val SAMPLE_RATE = 44_100
+
+        /** How often the loudness is looked at, and from what level a look counts as hearing something. */
+        const val SAMPLE_MS = 250L
+        const val HEARD_LEVEL = 300
         const val BIT_RATE = 32_000
     }
 }
