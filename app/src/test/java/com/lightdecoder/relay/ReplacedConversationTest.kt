@@ -156,4 +156,29 @@ class ReplacedConversationTest {
         assertTrue(env.repo.messages("sms-new", limit = 10).any { it.id == "reply" })
         assertEquals("sms-new", RelayPrefs.movedTo(env.context, "old"))
     }
+
+    @Test
+    fun aConversationThePhoneWillNotGiveIsSentInWithWhatIsStoredHere() {
+        // As in the owner's report on 0.5.73.8: the phone answers every request for the conversation,
+        // and the lookup by number, with no conversation, and lists none other for the person.
+        val (manager, fake) = env.pairedManager()
+        env.repo.upsertConversation(
+            ConversationDto(id = "old", name = "Sam", type = "RCS", lastMessageTs = 1_000, defaultOutgoingId = "6", participants = listOf(me, sam)),
+        )
+        fake.conversationFor = { throw RelayException(RelayException.NOT_FOUND, "the phone returned no conversation (status SUCCESS)") }
+        fake.sendAnswers += { _ -> throw RelayException(RelayException.NOT_FOUND, "conversation not found") }
+        fake.goOnline()
+        val tmp = manager.sendText("old", "hello?")
+        env.eventually(manager, what = "sent with the stored conversation") { env.repo.outbox(tmp)?.status == OutboxStatus.SENT }
+        assertEquals("the same conversation, tried twice", listOf("old", "old"), fake.sent.map { it.conversationId })
+        assertEquals(listOf(Triple("old", "RCS", "6")), fake.conversationSeeds.toList())
+        assertEquals("old", env.repo.conversation("old")?.id)
+
+        // A second "not found" for the same message is final: no endless tries.
+        fake.sendAnswers += { _ -> throw RelayException(RelayException.NOT_FOUND, "conversation not found") }
+        fake.sendAnswers += { _ -> throw RelayException(RelayException.NOT_FOUND, "conversation not found") }
+        val again = manager.sendText("old", "and now?")
+        env.eventually(manager, what = "failed") { env.repo.outbox(again)?.status == OutboxStatus.FAILED }
+        assertEquals(4, fake.sent.size)
+    }
 }

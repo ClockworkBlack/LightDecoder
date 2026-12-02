@@ -732,3 +732,28 @@ func TestReceiveStallRecovery(t *testing.T) {
 		}
 	})
 }
+
+func TestSeedConversationLetsASendFindAConversationThePhoneWillNotGive(t *testing.T) {
+	b, _ := newPairedBridge(t)
+	if err := b.SeedConversation([]byte(`{"id":"c9","type":"RCS","defaultOutgoingId":"6"}`)); err != nil {
+		t.Fatal(err)
+	}
+	conv := b.cache.conversation("c9")
+	if conv == nil || conv.GetDefaultOutgoingID() != "6" || conv.GetType() != gmproto.ConversationType_RCS {
+		t.Fatalf("the seeded conversation must be what sends use: %v", conv)
+	}
+	// What the phone gave is never replaced by a seed.
+	b.cache.putConversation(&gmproto.Conversation{ConversationID: "c1", DefaultOutgoingID: "7", Type: gmproto.ConversationType_SMS})
+	if err := b.SeedConversation([]byte(`{"id":"c1","type":"RCS","defaultOutgoingId":"6"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := b.cache.conversation("c1").GetDefaultOutgoingID(); got != "7" {
+		t.Fatalf("the phone's conversation was replaced: %s", got)
+	}
+	// Without an id, or without the outgoing participant: refused.
+	for _, bad := range []string{`{}`, `{"id":"c2"}`, `not json`} {
+		if err := b.SeedConversation([]byte(bad)); codeOf(err) != codeInvalidArgument {
+			t.Fatalf("%s: %v", bad, err)
+		}
+	}
+}
