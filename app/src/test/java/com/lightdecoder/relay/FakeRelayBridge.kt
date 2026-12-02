@@ -391,8 +391,17 @@ class FakeRelayBridge(session: ByteArray?, private val sink: RelayBridge.Sink) :
         requireConnected()
     }
 
+    /** The numbers each getOrCreateConversation asked for, in order. */
+    val conversationsAskedFor = CopyOnWriteArrayList<List<String>>()
+
+    /** What getOrCreateConversation answers; null: a new conversation "new-conv". */
+    @Volatile
+    var conversationFor: ((List<String>) -> ConversationDto)? = null
+
     override fun getOrCreateConversation(numbers: List<String>, rcsGroupName: String?): ConversationDto {
         requireConnected()
+        conversationsAskedFor += numbers
+        conversationFor?.let { return it(numbers) }
         return ConversationDto(id = "new-conv", name = "New", participants = emptyList())
     }
 

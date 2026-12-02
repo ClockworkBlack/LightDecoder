@@ -185,4 +185,41 @@ object RelayPrefs {
         if (json.isNullOrEmpty()) edit.remove(KEY_CATCH_UP_GAPS) else edit.putString(KEY_CATCH_UP_GAPS, json)
         edit.commit()
     }
+
+    // --- conversations the phone replaced -------------------------------------------------
+
+    private const val KEY_MOVED = "moved_conversations"
+
+    /** At most this many replaced conversations are remembered (the oldest are forgotten). */
+    private const val MAX_MOVED = 200
+
+    /**
+     * Remembers that the phone replaced conversation [from] with [into] ([com.lightdecoder.archive.ArchiveRepository.moveConversation]):
+     * a screen or a notice still naming [from] opens [into]. One that was moved into [from] before moves on to [into] too.
+     */
+    fun noteMoved(context: Context, from: String, into: String) {
+        if (from.isEmpty() || into.isEmpty() || from == into) return
+        val now = movedMap(context)
+        for (key in now.keys.toList()) if (now[key] == from) now[key] = into
+        now.remove(into)
+        now.remove(from)
+        now[from] = into
+        while (now.size > MAX_MOVED) now.remove(now.keys.first())
+        prefs(context).edit().putString(KEY_MOVED, org.json.JSONObject(now as Map<*, *>).toString()).apply()
+    }
+
+    /** The conversation the phone replaced [conversationId] with, if it did; null otherwise. */
+    fun movedTo(context: Context, conversationId: String): String? = movedMap(context)[conversationId]?.takeIf { it.isNotEmpty() && it != conversationId }
+
+    private fun movedMap(context: Context): LinkedHashMap<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val json = prefs(context).getString(KEY_MOVED, null) ?: return out
+        try {
+            val o = org.json.JSONObject(json)
+            for (key in o.keys()) o.optString(key).takeIf { it.isNotEmpty() }?.let { out[key] = it }
+        } catch (e: org.json.JSONException) {
+            // Unreadable: nothing remembered.
+        }
+        return out
+    }
 }

@@ -65,6 +65,11 @@ internal class Outbox(
     private val drainLater: (Long) -> Unit = {},
     /** Pause between the pages of one lookup on the phone. */
     private val lookupPagePauseMs: Long = 400,
+    /**
+     * The phone answered "not found" for a conversation: the one its person's messages are in now,
+     * with everything of the old one moved there ([RelayManager.relocate]); null when there is none.
+     */
+    private val relocate: (String) -> String? = { null },
     /** The bridge said the link is down: stop trying until the next connection. */
     private val onOffline: () -> Unit,
 ) {
@@ -652,6 +657,8 @@ internal class Outbox(
     /** Marks a send failed for the user to retry or discard. If the phone already has it, just forgets it. */
     private fun fail(row: OutboxRow, reason: String) {
         val key = row.idempotencyKey
+        // The phone replaced the conversation (RCS and SMS): sent again in the one it has now, once.
+        if (reason == RelayException.NOT_FOUND && relocated(row)) return
         synchronized(claimLock) {
             if (repo.message(MessageRow.tmpMessageId(key)) == null) {
                 repo.deleteOutbox(key)
@@ -664,6 +671,29 @@ internal class Outbox(
         RelayLog.add(context, "Send of a ${kindOf(row)} failed: $reason")
         // Google accepted it and the phone may have sent it after all: ask the phone later.
         if (reason == RelayException.PHONE_NOT_RESPONDING) planLookup(key)
+    }
+
+    /**
+     * [row]'s conversation is gone from the phone: if [relocate] finds the one its person is in now
+     * (the entry moved there with it), the entry waits to go again, and another drain is asked for.
+     * False when there is no other conversation to send it in.
+     */
+    private fun relocated(row: OutboxRow): Boolean {
+        val into = try {
+            relocate(row.conversationId)
+        } catch (e: Exception) {
+            null
+        } ?: return false
+        val key = row.idempotencyKey
+        synchronized(claimLock) {
+            val now = repo.outbox(key) ?: return true
+            if (now.conversationId != into || now.status != OutboxStatus.SENDING) return false
+            repo.setLocalState(key, LocalState.PENDING)
+            repo.updateOutbox(key, OutboxStatus.PENDING, error = RelayException.NOT_FOUND)
+        }
+        RelayLog.add(context, "Send of a ${kindOf(row)} goes again, in the conversation the phone has now")
+        drainLater(0)
+        return true
     }
 
     /** Why a media entry's attachment cannot be sent (gone, empty, too large); null if it can, or for text. */

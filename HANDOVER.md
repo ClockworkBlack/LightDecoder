@@ -8,6 +8,29 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.7 (versionCode 92) - hotfix: texts to a conversation Google Messages replaced
+
+The owner's report (Dec 1): texts to an Android contact failed, and their replies did not show.
+The problem report: link CONNECTED, iMessage fine; every Messages send since Nov 30 10:26 FAILED
+with `not_found`, right after the phone's copy of a message with status
+`TOMBSTONE_ONE_ON_ONE_SMS_CREATED` (Nov 30 08:37). Google Messages had started a new one-to-one
+conversation for the person (RCS <-> SMS); the old conversation id answers "conversation not
+found" (gmbridge `fetchConversation`), and the Outbox failed every send there for good.
+
+- `Outbox.fail`: a send failing `not_found` asks `relocate` once (`RelayManager.relocate`): a
+  one-to-one conversation's person is looked up by number (`getOrCreateConversation`, as a new
+  conversation is), and if the phone has another conversation for them,
+  `ArchiveRepository.moveConversation` moves the old one's messages, queued sends (with their local
+  copies), search entries, pinned and muted into it and deletes the old row. The send goes again
+  there (same tmpId). Groups are never looked up this way (it could start another group).
+- `RelayPrefs.noteMoved/movedTo`: the thread screen (and anything opening the old id) redirects to
+  the new conversation (`ThreadActivity` `moveTo`); `IMessageLinks.conversationMoved` keeps a hand
+  link of an iMessage chat.
+- `relocateLost`: once per connection, sends already FAILED `not_found` (the owner's six) have
+  their conversation looked up and moved; they stay FAILED for the user's Retry.
+- Tests: ReplacedConversationTest (four).
+- The next full update from the 0.5.74 line is **0.5.76 / versionCode 93**.
+
 ## 0.5.73.6 (versionCode 91) - hotfix: iMessage attachments up to 2000 MB
 
 - `DirectMedia.MAX_SEND_BYTES` (and so `MAX_DOWNLOAD_BYTES`) 100 MB -> 2000 MB. Apple publishes no
