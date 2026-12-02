@@ -199,6 +199,13 @@ class FakeRelayBridge(session: ByteArray?, private val sink: RelayBridge.Sink) :
     @Volatile
     var clearError: Exception? = null
 
+    /** Every seedConversation() call: id, type, outgoing participant. */
+    val conversationSeeds = CopyOnWriteArrayList<Triple<String, String, String>>()
+
+    override fun seedConversation(id: String, type: String, defaultOutgoingId: String) {
+        conversationSeeds += Triple(id, type, defaultOutgoingId)
+    }
+
     override fun seedProtocolSwitches(seed: List<ProtocolSwitchSeed>) {
         seeds += seed
         seeded = seed

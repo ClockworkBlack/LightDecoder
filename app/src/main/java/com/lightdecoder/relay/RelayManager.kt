@@ -399,6 +399,7 @@ class RelayManager private constructor(
         drainLater = ::kickOutboxLater,
         lookupPagePauseMs = timing.backfillPagePauseMs,
         relocate = ::relocate,
+        reseed = ::reseed,
     ) {
         outboxPausedFor = connection.get()
     }
@@ -1067,6 +1068,25 @@ class RelayManager private constructor(
                 ": $moved message(s) moved there",
         )
         return into
+    }
+
+    /**
+     * The phone will not give conversation [conversationId] (it answers with no conversation) and
+     * has no other for its person ([relocate] found none): the bridge is given what the archive
+     * knows of it, its type and the user's participant in it, so that a send can go in it all the
+     * same (the phone itself still sends in it). False when the archive does not know enough.
+     */
+    internal fun reseed(conversationId: String): Boolean {
+        val conversation = repo.conversation(conversationId) ?: return false
+        val outgoing = conversation.defaultOutgoingId.trim().ifEmpty { return false }
+        return try {
+            requireBridge().seedConversation(conversationId, if (conversation.isRcs) "RCS" else "SMS", outgoing)
+            RelayLog.add(app, "The phone would not give a conversation: sending in it with what is stored here")
+            true
+        } catch (e: RelayException) {
+            RelayLog.add(app, "A conversation could not be given to the bridge: ${e.code}")
+            false
+        }
     }
 
     /** The bridge's own words for a "not found" (fixed texts such as "conversation not found", nothing of anyone's). */

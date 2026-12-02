@@ -47,6 +47,24 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
   Device checks are in SPEC2 section 8 and in the owner's 0.5.74 checklist.
 - Unit tests: 2055 (4 skipped), all passing. Not built: Find My, FaceTime links, sharing this
   phone's screen, adding people mid-call, Live Photo sending, Apple-side sign-out.
+## 0.5.73.9 (versionCode 94) - hotfix: send in a conversation the phone will not hand over
+
+The report on 0.5.73.8 said what the phone answers: GetConversation for the chat comes back with no
+conversation ("conversation not found"), and GetOrCreateConversation by the person's number comes
+back **status SUCCESS with no conversation** (upstream mautrix-gmessages knows this case:
+`ErrNoConversationInResponse`). No other conversation for the person was listed. So the chat was not
+replaced: the phone just no longer hands it to a web client (since the RCS/SMS switch of Nov 30),
+and our bridge's cache, which used to have it from the conversation list, no longer does.
+
+- Go `SeedConversation({"id","type","defaultOutgoingId"})`: puts a minimal conversation (id, the
+  user's participant, RCS/SMS, send mode auto) in the bridge's cache, never over one from the phone;
+  the SIM comes from the seeded settings as for any send. Test: `TestSeedConversation…`.
+- `RelayBridge.seedConversation`; `RelayManager.reseed` gives the archive's copy (`default_outgoing_id`,
+  `is_rcs`); `Outbox.fail` on `not_found`: first `relocate`, then `reseeded` (once per message:
+  `reseededKeys`), the send goes again in the same conversation. A second `not_found` is final.
+- Not tried on the phone: if the phone also refuses the send itself, the report will say so.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 95**.
+
 ## 0.5.73.8 (versionCode 93) - hotfix: the replaced conversation found among the listed ones
 
 The owner's report on 0.5.73.7: `relocate` ran (on connecting and on each send) but the phone

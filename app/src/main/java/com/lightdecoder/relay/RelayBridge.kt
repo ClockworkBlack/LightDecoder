@@ -66,6 +66,14 @@ interface RelayBridge : java.io.Closeable {
      */
     fun seedSettings(settingsJson: String?)
 
+    /**
+     * Gives the bridge what the archive knows of conversation [id] (its type, "RCS" or "SMS", and
+     * the user's participant in it), for sends to it when the phone answers a request for it with
+     * no conversation (Go: SeedConversation). One the bridge has from the phone is kept. Never
+     * touches the network.
+     */
+    fun seedConversation(id: String, type: String, defaultOutgoingId: String)
+
     fun listConversations(folder: Folder, count: Int): List<ConversationDto>
     fun getConversation(id: String): ConversationDto
     fun fetchMessages(conversationId: String, count: Int, cursor: Cursor?): MessagePage

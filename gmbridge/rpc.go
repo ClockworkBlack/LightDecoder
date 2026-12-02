@@ -207,6 +207,42 @@ func (b *GMBridge) SeedSettings(settingsJSON []byte) (err error) {
 	return nil
 }
 
+// SeedConversation gives the bridge what the app's archive knows of one
+// conversation ({"id","type":"RCS"|"SMS","defaultOutgoingId"}), for sends to
+// it when the phone answers GetConversation with no conversation (seen after
+// Google Messages switched a chat between RCS and SMS: its list no longer has
+// it and asking for it returns nothing, yet the phone still sends in it). A
+// conversation the bridge has from the phone is never replaced. Never touches
+// the network.
+func (b *GMBridge) SeedConversation(convJSON []byte) (err error) {
+	defer recoverInto(&err)
+	var in struct {
+		ID                string `json:"id"`
+		Type              string `json:"type"`
+		DefaultOutgoingID string `json:"defaultOutgoingId"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(convJSON), &in); err != nil || strings.TrimSpace(in.ID) == "" {
+		return newError(codeInvalidArgument, "a conversation id is required")
+	}
+	if strings.TrimSpace(in.DefaultOutgoingID) == "" {
+		return newError(codeInvalidArgument, "the conversation's outgoing participant is required")
+	}
+	if b.cache.conversation(in.ID) != nil {
+		return nil
+	}
+	conv := &gmproto.Conversation{
+		ConversationID:    in.ID,
+		DefaultOutgoingID: in.DefaultOutgoingID,
+		Type:              gmproto.ConversationType_SMS,
+		SendMode:          gmproto.ConversationSendMode_SEND_MODE_AUTO,
+	}
+	if strings.EqualFold(in.Type, "RCS") {
+		conv.Type = gmproto.ConversationType_RCS
+	}
+	b.cache.putConversation(conv)
+	return nil
+}
+
 // ClearProtocolSwitches forgets everything SeedProtocolSwitches seeded, for
 // when the archive it came from was deleted (it may have been another
 // phone's, where the same conversation id is a different chat). What the

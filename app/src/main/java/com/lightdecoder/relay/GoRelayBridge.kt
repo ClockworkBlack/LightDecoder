@@ -76,6 +76,12 @@ class GoRelayBridge(session: ByteArray?, private val sink: RelayBridge.Sink) : R
         go.seedSettings(settingsJson?.takeIf { it.isNotBlank() }?.toByteArray())
     }
 
+    override fun seedConversation(id: String, type: String, defaultOutgoingId: String) = call {
+        go.seedConversation(
+            org.json.JSONObject().put("id", id).put("type", type).put("defaultOutgoingId", defaultOutgoingId).toString().toByteArray(),
+        )
+    }
+
     override fun listConversations(folder: Folder, count: Int): List<ConversationDto> = call {
         // The local deleted folder is never asked of the phone.
         if (!folder.listable) throw RelayException(RelayException.INVALID_ARGUMENT, "folder is local only")

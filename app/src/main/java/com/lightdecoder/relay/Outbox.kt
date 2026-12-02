@@ -70,6 +70,12 @@ internal class Outbox(
      * with everything of the old one moved there ([RelayManager.relocate]); null when there is none.
      */
     private val relocate: (String) -> String? = { null },
+    /**
+     * The phone answered "not found" for a conversation and none other was found for its person:
+     * the bridge is given what the archive knows of it, to send in it all the same
+     * ([RelayManager.reseed]). True when it was.
+     */
+    private val reseed: (String) -> Boolean = { false },
     /** The bridge said the link is down: stop trying until the next connection. */
     private val onOffline: () -> Unit,
 ) {
@@ -665,7 +671,7 @@ internal class Outbox(
     private fun fail(row: OutboxRow, reason: String) {
         val key = row.idempotencyKey
         // The phone replaced the conversation (RCS and SMS): sent again in the one it has now, once.
-        if (reason == RelayException.NOT_FOUND && relocated(row)) return
+        if (reason == RelayException.NOT_FOUND && (relocated(row) || reseeded(row))) return
         synchronized(claimLock) {
             if (repo.message(MessageRow.tmpMessageId(key)) == null) {
                 repo.deleteOutbox(key)
@@ -699,6 +705,34 @@ internal class Outbox(
             repo.updateOutbox(key, OutboxStatus.PENDING, error = RelayException.NOT_FOUND)
         }
         RelayLog.add(context, "Send of a ${kindOf(row)} goes again, in the conversation the phone has now")
+        drainLater(0)
+        return true
+    }
+
+    /** Sends given one more try with the archive's copy of their conversation ([reseeded]): never a second. */
+    private val reseededKeys = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /**
+     * [row]'s conversation is one the phone will not give and has no other for its person: the
+     * bridge is given the archive's copy of it ([reseed]) and the entry goes once more. False when
+     * it was tried that way already, or there is nothing to give.
+     */
+    private fun reseeded(row: OutboxRow): Boolean {
+        val key = row.idempotencyKey
+        if (!reseededKeys.add(key)) return false
+        val given = try {
+            reseed(row.conversationId)
+        } catch (e: Exception) {
+            false
+        }
+        if (!given) return false
+        synchronized(claimLock) {
+            val now = repo.outbox(key) ?: return true
+            if (now.status != OutboxStatus.SENDING) return false
+            repo.setLocalState(key, LocalState.PENDING)
+            repo.updateOutbox(key, OutboxStatus.PENDING, error = RelayException.NOT_FOUND)
+        }
+        RelayLog.add(context, "Send of a ${kindOf(row)} goes again, with the conversation as stored here")
         drainLater(0)
         return true
     }
