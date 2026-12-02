@@ -12,6 +12,7 @@ import com.lightdecoder.archive.ArchiveRepository
 import com.lightdecoder.archive.ContactRow
 import com.lightdecoder.archive.MediaCache
 import com.lightdecoder.archive.MediaRow
+import com.lightdecoder.archive.LocalState
 import com.lightdecoder.archive.MessageRow
 import com.lightdecoder.archive.OutboxStatus
 import com.lightdecoder.capture.StickerCapture
@@ -2339,7 +2340,46 @@ class RelayManager private constructor(
         RelayNotifications.showRepairNeeded(app, phase)
     }
 
-    private fun onMessage(dto: MessageDto) {
+    /**
+     * A message the phone sent without its conversation's id, or without its own (seen for a chat
+     * the phone no longer hands out, after it switched between RCS and SMS): one without a
+     * conversation is kept in the conversation its local copy (a send from here) or its sender is
+     * in; one of the user's without an id of its own marks its local copy sent, since the archive
+     * cannot keep it. Before 0.5.73.10 both were dropped: the person's replies never showed, and
+     * the user's sends stayed "sending". Returns the message to store, or null when it is done with.
+     */
+    private fun withConversation(dto: MessageDto): MessageDto? {
+        if (dto.isDeleted) return dto
+        val local = dto.tmpId.takeIf { it.isNotEmpty() }?.let { repo.message(MessageRow.tmpMessageId(it)) }
+        var out = dto
+        if (out.conversationId.isEmpty()) {
+            val into = local?.conversationId ?: repo.oneToOneWith(dto.senderId)
+            if (into == null) {
+                RelayLog.add(app, "A ${if (dto.fromMe) "sent" else "received"} message came without its conversation, and none could be told: not kept")
+                return null
+            }
+            RelayLog.add(app, "A ${if (dto.fromMe) "sent" else "received"} message came without its conversation: kept in the one its ${if (local != null) "local copy" else "sender"} is in")
+            out = out.copy(conversationId = into)
+        }
+        if (out.id.isEmpty()) {
+            if (local != null && dto.fromMe) {
+                repo.setLocalState(dto.tmpId, LocalState.SYNCED)
+                repo.deleteOutbox(dto.tmpId)
+                RelayLog.add(app, "The phone's copy of a sent message came without its id: the local copy is marked sent")
+            } else {
+                RelayLog.add(app, "A ${if (dto.fromMe) "sent" else "received"} message came without its id: not kept")
+            }
+            return null
+        }
+        return out
+    }
+
+    private fun onMessage(incoming: MessageDto) {
+        val dto = try {
+            withConversation(incoming)
+        } catch (e: RuntimeException) {
+            incoming
+        } ?: return
         // Read before the upsert moves it: the conversation's newest message so far.
         val previousLatest = if (dto.isDeleted) 0L else repo.conversation(dto.conversationId)?.lastMessageTs ?: 0L
         if (dto.fromMe && !dto.isDeleted) logOutgoing(dto)
@@ -2349,7 +2389,12 @@ class RelayManager private constructor(
         // Its reactions before this update (null for a message new here), to time the new ones.
         val reactionsBefore = if (dto.isDeleted || dto.id.isEmpty()) null else
             try { repo.message(dto.id)?.reactions } catch (e: RuntimeException) { null }
-        val result = repo.upsertMessage(dto)
+        val result = try {
+            repo.upsertMessage(dto)
+        } catch (e: RuntimeException) {
+            RelayLog.add(app, "A ${if (dto.fromMe) "sent" else "received"} message could not be stored: ${e.javaClass.simpleName}")
+            throw e
+        }
         if (dto.isDeleted || dto.id.isEmpty()) return
         try {
             com.lightdecoder.reactions.ReactionTimes.get(app).note(

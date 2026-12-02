@@ -47,6 +47,22 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
   Device checks are in SPEC2 section 8 and in the owner's 0.5.74 checklist.
 - Unit tests: 2055 (4 skipped), all passing. Not built: Find My, FaceTime links, sharing this
   phone's screen, adding people mid-call, Live Photo sending, Apple-side sign-out.
+## 0.5.73.10 (versionCode 95) - hotfix: the phone's copies of this chat's messages were dropped
+
+The report on 0.5.73.9: the seeded sends worked (all eight SENT, the phone said OUTGOING_DELIVERED),
+but every local copy stayed "sending", and "Phone's copy … arrived" was logged for each status while
+the local copy was still there: the archive dropped each of the phone's copies (`writeMessage`
+returns SKIPPED for a message with no id or no conversation id, before the local copy is replaced).
+The likeliest reading: this chat's messages come from the phone without their conversation id;
+that would also be why the person's replies never showed.
+
+- `RelayManager.withConversation`: a message without a conversation id is kept in the one its local
+  copy is in, else in the one-to-one conversation of its sender (`ArchiveRepository.oneToOneWith`);
+  one of the user's without an id of its own marks its local copy sent (SYNCED, outbox entry gone).
+  Each case is logged (which one), and a write that throws is logged by exception class.
+- Test: ReplacedConversationTest `messagesThatComeWithoutTheirConversation…`.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 96**.
+
 ## 0.5.73.9 (versionCode 94) - hotfix: send in a conversation the phone will not hand over
 
 The report on 0.5.73.8 said what the phone answers: GetConversation for the chat comes back with no

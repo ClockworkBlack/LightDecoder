@@ -1159,6 +1159,17 @@ class ArchiveRepository private constructor(
         b.changed(Kind.CONVERSATIONS, dto.id)
     }
 
+    /** The one-to-one conversation whose other person is participant [participantId], if exactly one is stored. */
+    fun oneToOneWith(participantId: String): String? {
+        if (participantId.isEmpty()) return null
+        val ids = query(
+            "SELECT DISTINCT p.conversation_id FROM participants p JOIN conversations c ON c.conversation_id = p.conversation_id " +
+                "WHERE p.participant_id = ? AND p.is_me = 0 AND c.is_group = 0 AND c.folder != ?",
+            arrayOf(participantId, Folder.DELETED.wire),
+        ) { it.getString(0) }
+        return ids.singleOrNull()
+    }
+
     /**
      * The phone no longer has conversation [from] and keeps its person's messages in [into] now
      * (Google Messages starts a new conversation when a chat changes between RCS and SMS, and the

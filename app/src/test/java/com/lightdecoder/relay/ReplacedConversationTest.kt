@@ -181,4 +181,57 @@ class ReplacedConversationTest {
         env.eventually(manager, what = "failed") { env.repo.outbox(again)?.status == OutboxStatus.FAILED }
         assertEquals(4, fake.sent.size)
     }
+
+    @Test
+    fun thePhonesCopyOfAMessageSentWithTheStoredConversationTakesTheLocalCopysPlace() {
+        val (manager, fake) = env.pairedManager()
+        env.repo.upsertConversation(
+            ConversationDto(id = "old", name = "Sam", type = "RCS", lastMessageTs = 1_000, defaultOutgoingId = "6", participants = listOf(me, sam)),
+        )
+        fake.conversationFor = { throw RelayException(RelayException.NOT_FOUND, "the phone returned no conversation (status SUCCESS)") }
+        fake.sendAnswers += { _ -> throw RelayException(RelayException.NOT_FOUND, "conversation not found") }
+        fake.goOnline()
+        val tmp = manager.sendText("old", "hello?")
+        env.eventually(manager, what = "sent") { env.repo.outbox(tmp)?.status == OutboxStatus.SENT }
+        for ((n, conversation) in listOf("old", "other").withIndex()) {
+            val key = if (n == 0) tmp else manager.sendText("old", "again").also { k ->
+                env.eventually(manager, what = "sent again") { env.repo.outbox(k)?.status == OutboxStatus.SENT }
+            }
+            fake.emitMessage(
+                MessageDto(
+                    id = "phone-$n", conversationId = conversation, tmpId = key, senderId = "6", fromMe = true, direction = "out",
+                    timestampMs = 9_000L + n, status = "OUTGOING_DELIVERED", transport = "RCS", text = "hello?",
+                ),
+            )
+            env.eventually(manager, what = "the local copy replaced ($conversation)") {
+                env.repo.message(com.lightdecoder.archive.MessageRow.tmpMessageId(key)) == null && env.repo.message("phone-$n") != null
+            }
+        }
+    }
+
+    @Test
+    fun messagesThatComeWithoutTheirConversationAreKeptWhereTheyBelong() {
+        val (manager, fake) = env.pairedManager()
+        env.repo.upsertConversation(
+            ConversationDto(id = "old", name = "Sam", type = "RCS", lastMessageTs = 1_000, defaultOutgoingId = "6", participants = listOf(me, sam)),
+        )
+        fake.goOnline()
+        val tmp = manager.sendText("old", "hi")
+        env.eventually(manager, what = "sent") { env.repo.outbox(tmp)?.status == OutboxStatus.SENT }
+        // The phone's copy of it, with no conversation id: in the conversation its local copy is in.
+        fake.emitMessage(MessageDto(id = "phone-1", conversationId = "", tmpId = tmp, senderId = "6", fromMe = true, direction = "out", timestampMs = 9_000, status = "OUTGOING_DELIVERED", text = "hi"))
+        env.eventually(manager, what = "kept with the conversation") {
+            env.repo.message("phone-1")?.conversationId == "old" && env.repo.message(com.lightdecoder.archive.MessageRow.tmpMessageId(tmp)) == null
+        }
+        // Sam's reply, with no conversation id: in his one-to-one conversation.
+        fake.emitMessage(MessageDto(id = "reply-1", conversationId = "", senderId = "p-sam", senderName = "Sam", direction = "in", timestampMs = 9_500, text = "yes"))
+        env.eventually(manager, what = "his reply kept") { env.repo.message("reply-1")?.conversationId == "old" }
+        // A copy of a send with no id of its own: the local copy is marked sent, nothing waits for it.
+        val second = manager.sendText("old", "again")
+        env.eventually(manager, what = "sent again") { env.repo.outbox(second)?.status == OutboxStatus.SENT }
+        fake.emitMessage(MessageDto(id = "", conversationId = "old", tmpId = second, senderId = "6", fromMe = true, direction = "out", timestampMs = 9_900, status = "OUTGOING_DELIVERED", text = "again"))
+        env.eventually(manager, what = "marked sent") {
+            env.repo.message(com.lightdecoder.archive.MessageRow.tmpMessageId(second))?.localState == LocalState.SYNCED && env.repo.outbox(second) == null
+        }
+    }
 }
