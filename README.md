@@ -15,15 +15,19 @@ read, search, and send your texts, with HEIC stickers that arrive that way
 decoded automatically. That part is optional, does nothing until you pair, and
 has real costs; see "Google Messages link" below.
 
-> Status: working. The decoder, the viewer, and an on-device sticker inbox that
-> catches incoming stickers automatically all produce an installable APK, with a
-> unit-test suite that decodes real HEIC files. See "Automatic sticker inbox"
-> below for how the automatic catching works and stays within Android's rules.
+Since then it has grown into a messaging app in its own right: iMessage and
+FaceTime with iPhones (see "iMessage and FaceTime" below), WhatsApp and Gmail
+tabs, Messenger and Discord tabs, and an encrypted backup of all chats.
+
+> Status (December 2026): the release in use is **0.5.73.12** (versionCode 97),
+> on the 0.5.73.x hotfix line that this branch holds. A larger update, 0.5.74,
+> is built on a separate branch but is held back: it closes at start on a
+> Galaxy Z Fold 7 and is not released until that is found. `HANDOVER.md` has
+> every release, what each changed, and what has not been tried on a phone.
 >
-> The Google Messages link is new in 0.3.0 and experimental. Its logic is
-> covered by unit tests against a stand-in for the Go bridge, but pairing with a
-> real phone and talking to Google's real servers are not covered by any
-> automated test.
+> Tests: 1,668 Robolectric unit tests for the app and 182 Go tests for the
+> bridges. Pairing with real phones and talking to Google's and Apple's real
+> servers are not covered by any automated test.
 
 ## Why this exists
 
@@ -61,8 +65,8 @@ Verified against real iPhone sticker files and against synthetic files whose
 every pixel is known: still, opaque, transparent, animated (intra- and
 inter-coded) all decode correctly — through the native probe, through the JVM
 across the real JNI boundary (`tools/jni-smoke/`), and through the Android
-`Bitmap` path under Robolectric (`app/src/test/`: 16 decoder tests, out of 263
-unit tests in all; the Go bridge has another 64 of its own).
+`Bitmap` path under Robolectric (`app/src/test/`: 16 decoder tests, out of 1,668
+unit tests in all; the Go bridges have another 182 of their own).
 
 ## Automatic sticker inbox
 
@@ -310,6 +314,53 @@ Discord's terms neither authorize nor forbid embedding its website, so treat
 this as a grey area rather than an approved integration.
 `docs/discord-web-view.md` has the container, the boundary and the reasoning.
 
+## iMessage and FaceTime
+
+With **Blue Bubbles** on, LightDecoder sends and receives iMessages and makes
+and answers FaceTime calls itself, through OpenBubbles' iMessage library
+(`librust_bridge.so`) loaded into a process of its own (`:imessage`). An
+iPhone user's iMessages show inside their Messages conversation, as one
+conversation, as on an iPhone.
+
+- Texts, pictures, videos, files up to 2000 MB, voice messages, GIFs from the
+  keyboard, tapbacks, replies, edits, unsend, effects, mentions, polls (lock
+  choices, remove choices), groups (rename, photo, add and remove people),
+  chat backgrounds, read and delivered receipts, Send Later, "Not Delivered"
+  with "Send as Text Message".
+- FaceTime audio and video calls: incoming and placed, call waiting, a small
+  split picture-in-picture window, the user's own picture while a call rings.
+- Registration is the user's own (an Apple Account or the phone's number); it
+  is tied to this phone and is never in a backup.
+
+The library is **not in this repository** and must never be committed or
+published: the owner supplies OpenBubbles 2.0.0's own files, which the build
+checks against pinned SHA-256 sums. `docs/imessage-openbubbles.md` has how it
+is loaded, the pins, and what the app does and does not do with it.
+
+## Voice messages
+
+Voice messages are recorded in the chat (AAC, `.m4a`) and played inside their
+bubbles. A voice message keeps playing when the user switches to another app or
+locks the phone, with a media notification (Pause/Play, Stop) and the lock
+screen's and a headset's buttons; it pauses for a call or when headphones come
+out.
+
+While another app is in a call (Teams, WhatsApp, a phone call) Android gives
+the microphone only to the call. An optional accessibility service,
+**"LightDecoder: record voice messages during calls"**, lets the user record a
+voice message then: from the voice input (the microphone only, never the call),
+while LightDecoder's screen is open. It asks for no events and reads nothing.
+The problem report has a voice log (input, whether Android silenced the
+recording, how loud it got) to check how a phone handles this.
+
+## Backup
+
+**Back up chats** saves every service's archive and the media stored on the
+phone to one file the user picks, encrypted with a passphrase (AES-256-GCM,
+key from PBKDF2-HMAC-SHA256); **Restore chats** checks the whole file before anything on
+the phone changes. Sign-ins, pairings and the iMessage registration are never
+in it. Nothing is backed up automatically.
+
 ## Licence
 
 **GNU AGPL-3.0-or-later** (see [`LICENSE`](LICENSE)). The Google Messages link
@@ -413,6 +464,12 @@ app/src/main/java/
   .../messenger/         the Messenger tab: notification listener, on-device inbox, reply buttons, web container
   .../ui/messenger/      the Messenger tab's screens (the web page in its own process)
   .../ui/discord/        the Discord tab's screen (its own process)
+  .../imessage/          Blue Bubbles: iMessage inside Messages; direct/ the iMessage library's
+                         process (DirectEngine, DirectLink, polls, groups), facetime/ the calls
+  .../ui/imessage/       iMessage setup and FaceTime call screens
+  .../wa/, .../mail/     the WhatsApp and Gmail tabs
+  .../backup/            encrypted chat backup and restore
+  .../media/             voice messages during another app's call, the voice log
 app/src/test/            Robolectric unit tests: decoder, archive, link runtime (against a
                          fake bridge), screens
 gmbridge/                Go module wrapping libgm; gomobile binds it into app/libs/gmbridge.aar
