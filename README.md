@@ -19,7 +19,7 @@ Since then it has grown into a messaging app in its own right: iMessage and
 FaceTime with iPhones (see "iMessage and FaceTime" below), WhatsApp and Gmail
 tabs, Messenger and Discord tabs, and an encrypted backup of all chats.
 
-> Status (December 2026): the release in use is **0.5.73.12** (versionCode 97),
+> Status (December 2026): the release in use is **0.5.73.13** (versionCode 98),
 > on the 0.5.73.x hotfix line that this branch holds. A larger update, 0.5.74,
 > is built on a separate branch but is held back: it closes at start on a
 > Galaxy Z Fold 7 and is not released until that is found. `HANDOVER.md` has

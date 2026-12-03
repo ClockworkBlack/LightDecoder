@@ -140,8 +140,30 @@ for each:
   apart. The bridge now posts each one as soon as Google accepted the one
   before it (keeping their order) and waits for the phone's answers alongside.
 
+## h. Ids the phone sends in nested fields are read (December 2026)
+
+`event_handler.go`
+
+- `fillMissingIDs` (with `fillMissingConversationIDs` and
+  `fillMissingMessageIDs`), run on every decrypted data event: a conversation
+  without `ConversationID` takes `SomeKindOfGroupID.ConversationID` (and
+  `LatestMessageID` from `LatestMessageAnotherID`); a message without
+  `MessageID`/`ConversationID` takes `AnotherMessageID.MessageID` and
+  `SomeKindOfGroupID.ConversationID`. For new-message and conversation
+  updates, conversation lists, GetConversation, GetOrCreateConversation and
+  message lists. Copied from upstream mautrix-gmessages #166 (commit
+  `b580a1a`, released in v0.2611.0).
+  *Why:* from about 30 November 2026 the owner's phone sent a conversation's
+  messages and the conversation itself with their ids only in those nested
+  fields. Read as empty, the messages were dropped (no id, no conversation)
+  and the conversation looked missing: GetConversation "not found", and
+  GetOrCreateConversation "SUCCESS with no conversation". Hotfixes
+  0.5.73.7-0.5.73.10 worked around the symptoms; this is the cause.
+  Test: `event_handler_ids_test.go`.
+
 ## Not changed
 
-Everything else, including the protocol buffers (`gmproto`), the crypto and
+Everything else, including the protocol buffers (`gmproto`, which already had
+the nested fields that patch h reads), the crypto and
 the tools under `gmtest`, `manualdecrypt` and `pblitedecode`, is as in
 v0.2610.0.

@@ -8,6 +8,27 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.13 (versionCode 98) - the cause: the phone sends ids in nested fields
+
+The owner, Dec 3: Google Messages RCS messages still not received. The cause of everything
+0.5.73.7-0.5.73.10 chased: from about Nov 30 the phone sends some conversations and messages with
+their ids only in nested fields (`SomeKindOfGroupID.ConversationID`, `AnotherMessageID.MessageID`,
+`LatestMessageAnotherID`). libgm v0.2610.0 read them as empty, so the person's messages had no id
+and no conversation (dropped), and the conversation looked missing ("conversation not found";
+GetOrCreateConversation "SUCCESS with no conversation"). Upstream mautrix-gmessages fixed exactly
+this on Nov 12 (#166, commit b580a1a, v0.2611.0: "Fixed reading chat/user IDs from messages when
+the phone sends them in a new format").
+
+- Patch h in `gmbridge/third_party/mautrix-gmessages` (see its PATCHES.md): `fillMissingIDs` on every
+  decrypted data event, copied from upstream. Test: `pkg/libgm/event_handler_ids_test.go` (run it in
+  that module: `cd gmbridge/third_party/mautrix-gmessages && go test ./pkg/libgm/`).
+- The 0.5.73.7-0.5.73.10 workarounds stay; with ids present they should no longer trigger.
+- Not tried on the phone. If the chat's messages still do not show, the report's "Phone's copy" and
+  "kept in" lines say whether ids now arrive.
+- Upstream v0.2611.0 has other fixes not taken (see its CHANGELOG); moving the copy to v0.2611.0
+  whole is worth doing on the 0.5.74 line.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 99**.
+
 ## 0.5.73.12 (versionCode 97) - voice recording log in the problem report
 
 To tell whether the Fold (Samsung's audio policy) gives LightDecoder the microphone during another
