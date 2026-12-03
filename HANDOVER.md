@@ -27,6 +27,12 @@ the phone sends them in a new format").
   "kept in" lines say whether ids now arrive.
 - Upstream v0.2611.0 has other fixes not taken (see its CHANGELOG); moving the copy to v0.2611.0
   whole is worth doing on the 0.5.74 line.
+- Checks: Go bridge tests pass, and the new libgm test. App: 1,667 of 1,668 pass; the one failure,
+  OutboxPipelineTest `aBurstGoesOutWithoutWaitingForThePhoneBetweenMessages`, passes alone (3 of 3):
+  timing under the full suite, untouched by this change. **lintDebug fails on main as it stands**
+  (not this change, which is Go only): NewApi (`WrappedKeyEntry` needs API 28, `Cleaner.create`
+  needs API 33, minSdk 26) and GestureBackNavigation (`onBackPressed`). Worth fixing: on phones below
+  Android 9 / 13 those calls would crash if reached. The APK still builds (lintVitalRelease passes).
 - Next full update from the 0.5.74 line: **0.5.76 / versionCode 99**.
 
 ## 0.5.73.12 (versionCode 97) - voice recording log in the problem report
