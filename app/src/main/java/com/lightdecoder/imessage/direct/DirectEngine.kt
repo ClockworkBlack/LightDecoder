@@ -1165,7 +1165,18 @@ class DirectEngine private constructor(private val app: Context) {
         val waiter = CompletableDeferred<String?>()
         confirms[inst.id] = waiter
         try {
-            val sent = call { uniffi.rust_bridge.sendMessage(s, inst) }
+            val sent = try {
+                call { uniffi.rust_bridge.sendMessage(s, inst) }
+            } catch (e: ImessageError) {
+                // The library's own "Send timeout; try again" (Apple's push server did not answer it
+                // in time) does not mean the message stayed here: the owner's pictures of Dec 21 all
+                // reached the iPhone, each send was marked "Not Delivered", and each retry arrived as
+                // one more copy. Apple's answer is waited for as for any send; without one it is
+                // unconfirmed, and the user is asked before it goes again.
+                if (!isSendTimeout(e)) throw e
+                Log.i(TAG, "${what.name.lowercase()}: the library's send timed out; waiting for Apple's answer")
+                true
+            }
             if (!sent) {
                 Log.i(TAG, "${what.name.lowercase()} had no device to go to")
                 return
@@ -1273,6 +1284,10 @@ class DirectEngine private constructor(private val app: Context) {
             is Status.LibraryMissing -> "library files missing"
             Status.NotRegistered -> "not registered"
         }
+
+        /** Whether [e] is the library's "Send timeout; try again": the send may have gone all the same. */
+        internal fun isSendTimeout(e: Throwable): Boolean =
+            e !is Unconfirmed && readable(e).contains("send timeout", ignoreCase = true)
 
         fun readable(e: Throwable): String = when (e) {
             is ImessageError -> e.message ?: "Unknown error"

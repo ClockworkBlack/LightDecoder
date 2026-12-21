@@ -174,6 +174,16 @@ class DirectLogicTest {
     }
 
     @Test
+    fun theLibrarysSendTimeoutLeavesItOpenWhetherTheMessageWent() {
+        // The owner's report of Dec 21: "library send FAILED: Send timeout; try again", while the iPhone got each one.
+        assertTrue(DirectEngine.isSendTimeout(DirectEngine.ImessageError("Send timeout; try again")))
+        assertTrue(DirectEngine.isSendTimeout(uniffi.rust_bridge.RustBridgeException.Other("Send timeout; try again")))
+        assertFalse(DirectEngine.isSendTimeout(DirectEngine.ImessageError("Apple refused the message: busy")))
+        // Already unconfirmed (our own wait ran out): not taken for the library's.
+        assertFalse(DirectEngine.isSendTimeout(DirectEngine.Unconfirmed("Send timeout")))
+    }
+
+    @Test
     fun theFilesAreHashedAgainBeforeTheyAreLoaded() {
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "ld-libs-" + java.util.UUID.randomUUID()).apply { mkdirs() }
         try {

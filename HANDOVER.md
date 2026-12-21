@@ -8,6 +8,23 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.14 (versionCode 99) - the library's "Send timeout" no longer marks a delivered message failed
+
+The owner's problem report (Dec 21, on 0.5.73.13): three picture sends to one chat each logged
+"library send FAILED: Send timeout; try again" about 16 s after the send started (the library's own
+timeout, not `CONFIRM_TIMEOUT_MS`), and each showed "Not Delivered"; the iPhone got every one, and
+each retry as one more copy. Texts to the same chat a few minutes earlier were confirmed. The
+Google link had logged "internal: network error" at 08:58, so the phone's connection was likely poor.
+
+- `DirectEngine.sendAndConfirm`: the library's "Send timeout" (`isSendTimeout`) is no failure by
+  itself: Apple's SendConfirm is waited for as for any send; none within `CONFIRM_TIMEOUT_MS` ->
+  `Unconfirmed` -> UNCONFIRMED ("may have been delivered"; a retry asks first).
+- Still open: on the iPhone those pictures showed as JPEG file cards whose download did not finish.
+  Not explained by anything in the report; pictures sent Dec 19-20 were confirmed. If it happens with
+  a confirmed send, the MMCS upload is the place to look (`DirectEngine.upload`).
+- Test: DirectLogicTest `theLibrarysSendTimeoutLeavesItOpenWhetherTheMessageWent`.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 100**.
+
 ## 0.5.73.13 (versionCode 98) - pictures shared in as a ".tmp" reach the other phone as pictures
 
 The owner's report: a screenshot sent to an iPhone showed "Not Delivered", and the iPhone got a ".tmp"
@@ -27,7 +44,7 @@ for `AttachmentPrep` to leave alone.
   `Outbox.enqueueMedia` (Google Messages; logged "Attachment relabelled by its content") and
   `WaOutbox.enqueueMedia`, before `AttachmentPrep`.
 - Tests: AttachmentTypeTest (six), DirectAttachmentsTest `aScreenshotSharedAsATmpFileGoesToTheIPhoneAsTheJpegItIs`.
-- Not tried on a phone. Next full update from the 0.5.74 line: **0.5.76 / versionCode 99**.
+- Not tried on a phone. Next full update from the 0.5.74 line: **0.5.76 / versionCode 99** (100 since 0.5.73.14).
 
 ## 0.5.73.12 (versionCode 97) - voice recording log in the problem report
 
