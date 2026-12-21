@@ -114,6 +114,11 @@ internal class WaOutbox(
         if (error != null) {
             file.delete()
         } else {
+            // Its real type and a name to match, by what it holds (a picture shared as "share_123.tmp").
+            com.lightdecoder.chat.AttachmentType.settle(file, mime, name).let {
+                mime = it.mime
+                name = it.name
+            }
             // HEIC becomes JPEG (or PNG), a huge photo is scaled down: what every phone can show.
             AttachmentPrep.prepare(file, mime, name)?.let {
                 mime = it.mime

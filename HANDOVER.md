@@ -8,6 +8,27 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.13 (versionCode 98) - pictures shared in as a ".tmp" reach the other phone as pictures
+
+The owner's report: a screenshot sent to an iPhone showed "Not Delivered", and the iPhone got a ".tmp"
+file to download that never opened. A screenshot shared into LightDecoder from another app can come
+as a temporary file ("share_123.tmp") with no type, or as "any data". `SharedContent.copyIn` kept
+that name (".tmp" is no known extension and there was no type to add one from), the app's provider
+then called it application/octet-stream, and `DirectLink.sendMedia` sent it so: UTI `public.data`,
+named ".tmp". The Google Messages and WhatsApp outboxes had the same gap for a picture small enough
+for `AttachmentPrep` to leave alone.
+
+- `chat/AttachmentType.settle(file, mime, name)`: reads the first 64 bytes. A JPEG, PNG, GIF, WebP,
+  HEIC/HEICS, AVIF, MP4/MOV/3GP or PDF with no type, a wildcard or "any data" is sent with its real
+  type; a still picture labelled as another (a PNG called image/jpeg) is relabelled; the name gets
+  the type's extension when its own stands for another type or there is none
+  ("share_123.tmp" -> "share_123.jpg"). Anything else keeps what it came with. Never throws.
+- Used by `DirectLink.sendMedia` (iMessage, before the local copy is stored, so a retry keeps it),
+  `Outbox.enqueueMedia` (Google Messages; logged "Attachment relabelled by its content") and
+  `WaOutbox.enqueueMedia`, before `AttachmentPrep`.
+- Tests: AttachmentTypeTest (six), DirectAttachmentsTest `aScreenshotSharedAsATmpFileGoesToTheIPhoneAsTheJpegItIs`.
+- Not tried on a phone. Next full update from the 0.5.74 line: **0.5.76 / versionCode 99**.
+
 ## 0.5.73.12 (versionCode 97) - voice recording log in the problem report
 
 To tell whether the Fold (Samsung's audio policy) gives LightDecoder the microphone during another

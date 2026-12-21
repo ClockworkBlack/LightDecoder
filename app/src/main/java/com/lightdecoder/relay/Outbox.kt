@@ -131,6 +131,13 @@ internal class Outbox(
         if (error != null) {
             file.delete()
         } else {
+            // Its real type and a name to match, by what it holds: a picture shared as
+            // "share_123.tmp" with no type reached the other phone as a file it could not open.
+            com.lightdecoder.chat.AttachmentType.settle(file, mime, name).let {
+                if (it.mime != mime || it.name != name) RelayLog.add(context, "Attachment relabelled by its content: ${it.mime.ifEmpty { "unknown type" }}")
+                mime = it.mime
+                name = it.name
+            }
             // HEIC becomes JPEG (or PNG), a huge photo is scaled down: what every phone can show.
             // An SMS/MMS conversation (anything not known to be RCS) takes only small pictures.
             val rcs = runCatching { repo.conversation(conversationId)?.isRcs }.getOrNull() == true

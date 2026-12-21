@@ -496,6 +496,24 @@ class DirectAttachmentsTest {
     }
 
     @Test
+    fun aScreenshotSharedAsATmpFileGoesToTheIPhoneAsTheJpegItIs() {
+        // The owner's report: a screenshot came from another app as "share_131237.tmp", with no type,
+        // and the iPhone got a ".tmp" to download that never opened.
+        val link = link(sends("S7"))
+        bobsChat(link)
+        val jpeg = byteArrayOf(-1, -40, -1, -32) + ByteArray(60)
+        val tmpId = link.sendMedia(chat, fileToSend("share_131237.tmp", jpeg), null, null)
+        val local = repo.message(MessageRow.tmpMessageId(tmpId))!!.media.single()
+        assertEquals("image/jpeg", local.mime)
+        assertEquals("share_131237.jpg", local.fileName)
+        waitFor("the sent message") { repo.message("imsg:S7") != null }
+        val attachment = DirectWire.SendRequest.fromJson(requests(DirectWire.SEND).single()).attachments.single()
+        assertEquals("image/jpeg", attachment.mime)
+        assertEquals("share_131237.jpg", attachment.name)
+        assertEquals("public.jpeg", DirectMedia.utiFor(attachment.mime))
+    }
+
+    @Test
     fun discardingAFailedFileDropsItsCopy() {
         val link = link(sends("S5", failFirst = 1))
         bobsChat(link)

@@ -324,9 +324,12 @@ class DirectLink private constructor(
         val file = repo.outboxFileFor(tmpId)
         copyCapped(uri, file)
         val given = displayName(uri)
-        val mime = mimeOf(uri, given)
+        // By what the file holds too: a picture shared as "share_123.tmp" with no type would reach the
+        // iPhone as a ".tmp" it cannot open.
+        val settled = com.lightdecoder.chat.AttachmentType.settle(file, mimeOf(uri, given), given)
+        val mime = settled.mime
         // Named as an iPhone names its own voice messages.
-        val name = if (voice) "$VOICE_NAME.${DirectMedia.extensionFor(mime, given)}" else given.ifBlank { DirectMedia.nameFor(mime) }
+        val name = if (voice) "$VOICE_NAME.${DirectMedia.extensionFor(mime, given)}" else settled.name.ifBlank { DirectMedia.nameFor(mime) }
         val (text, formatted) = TextRuns.trimmed(caption.orEmpty(), runs)
         if (scheduledAt == null) typingThrottle.sent(conversationId)
         val extra = IMessageExtra(voice = voice, effect = effect, runs = runsOf(formatted), scheduledAt = scheduledAt ?: 0).toJson()
