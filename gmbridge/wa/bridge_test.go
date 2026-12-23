@@ -286,6 +286,12 @@ func TestSendTextAndReceipts(t *testing.T) {
 	if len(p.Messages) != 2 || p.Messages[0].ID != m.ID || p.Messages[0].Status != "OUTGOING_DISPLAYED" || p.Messages[0].TmpID != "tmp-1" {
 		t.Fatalf("page %+v", p.Messages)
 	}
+	// The page was short, so older history is asked for in the background: done before the fakes go.
+	waitFor(t, "the request for older history", func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return len(f.peer) > 0
+	})
 
 	// Send errors keep their code; unknown ones are send_failed.
 	f.sendErr = whatsmeow.ErrRecipientNotOnWhatsApp
@@ -673,7 +679,7 @@ func TestMediaKind(t *testing.T) {
 
 func TestCallbackPanicIsContained(t *testing.T) {
 	b, rec, _ := connected(t)
-	rec.panicOn = kindMessage
+	rec.setPanicOn(kindMessage)
 	feed(t, b, msgEvent(aliceJID, aliceJID, false, "IN1", &waE2E.Message{Conversation: new("x")}))
 	// The conversation event after the panicking one still arrives.
 	if len(rec.eventsOf(kindConversation)) == 0 {

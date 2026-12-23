@@ -32,7 +32,10 @@ type recorded struct {
 func newRecorder() *recorder { return &recorder{changed: make(chan struct{}, 1)} }
 
 func (r *recorder) OnEvent(kind string, payload []byte) error {
-	if kind == r.panicOn {
+	r.mu.Lock()
+	blowUp := kind == r.panicOn
+	r.mu.Unlock()
+	if blowUp {
 		panic("callback blew up")
 	}
 	r.mu.Lock()
@@ -43,6 +46,13 @@ func (r *recorder) OnEvent(kind string, payload []byte) error {
 	default:
 	}
 	return nil
+}
+
+// setPanicOn makes OnEvent panic for one kind; the dispatcher may be delivering already.
+func (r *recorder) setPanicOn(kind string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.panicOn = kind
 }
 
 func (r *recorder) eventsOf(kind string) [][]byte {
