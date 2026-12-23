@@ -8,6 +8,23 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.15 (versionCode 100) - a location someone sends shows as one and opens in Maps
+
+The owner's wish: see and receive locations shared over iMessage. An iPhone's "Send My Current
+Location" comes as "Current Location.loc.vcf" (`text/x-vlocation`), shown until now as a plain file.
+
+- `chat/SharedLocation`: the coordinates (`ll`, `coordinate`, or a `q` that is a point) and the name
+  from the file. The sender's own address is never opened: `geo:` with a pin, else Google Maps in the
+  browser, both made from the coordinates. No map picture (it would tell a map server the place).
+- `MessagesAdapter`: a pin, its name and "Tap to open in Maps"; `ThreadActivity.openLocation`.
+- Live sharing (Find My) is not built: the library's functions (`getBackgroundFollowing`,
+  `updateSecureLocationStates`, ...) are iCloud's, and this registration is by phone number, with no
+  Apple Account. A Find My card tapped says so (`IMessageExtra.App.isFindMy`; the bundle id
+  "com.apple.findmy..." is from memory, not seen in a report).
+- Tests: SharedLocationTest (four), PicturesTest and IMessageBubblesTest (one each). The file's
+  format is as commonly described, not from one received here. Not tried on a phone.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 101**.
+
 ## 0.5.73.14 (versionCode 99) - the library's "Send timeout" no longer marks a delivered message failed
 
 The owner's problem report (Dec 21, on 0.5.73.13): three picture sends to one chat each logged

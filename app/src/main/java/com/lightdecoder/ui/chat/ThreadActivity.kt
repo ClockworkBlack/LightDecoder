@@ -4033,6 +4033,10 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
                 return@launch
             }
             val mime = part.mime
+            if (com.lightdecoder.chat.SharedLocation.isLocation(mime, part.fileName)) {
+                openLocation(withContext(Dispatchers.IO) { com.lightdecoder.chat.SharedLocation.read(file) })
+                return@launch
+            }
             // Videos play here, as they came (an iPhone's .mov included).
             if (mime.startsWith("video/")) {
                 startActivity(VideoPlayerActivity.intent(this@ThreadActivity, file, title?.toString()))
@@ -4047,6 +4051,19 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
             } else {
                 openWithOtherApp(file, mime)
             }
+        }
+    }
+
+    /** A location someone sent: shown in the phone's maps app, else in the browser. */
+    private fun openLocation(place: com.lightdecoder.chat.SharedLocation.Place?) {
+        if (place == null) {
+            toast(getString(R.string.chat_location_unreadable))
+            return
+        }
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(place.geoUri())))
+        } catch (e: ActivityNotFoundException) {
+            onOpenLink(place.webUri())
         }
     }
 
@@ -4079,7 +4096,10 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
             com.lightdecoder.imessage.direct.IMessageApps.Tap.Engaged -> Unit
             is com.lightdecoder.imessage.direct.IMessageApps.Tap.Open -> onOpenLink(tap.url)
             is com.lightdecoder.imessage.direct.IMessageApps.Tap.OnlyOnApple ->
-                toast(getString(R.string.imessage_app_only_on_apple, tap.name.ifBlank { getString(R.string.imessage_app_unnamed) }))
+                toast(
+                    if (app.isFindMy) getString(R.string.imessage_find_my_only_on_apple)
+                    else getString(R.string.imessage_app_only_on_apple, tap.name.ifBlank { getString(R.string.imessage_app_unnamed) })
+                )
         }
     }
 

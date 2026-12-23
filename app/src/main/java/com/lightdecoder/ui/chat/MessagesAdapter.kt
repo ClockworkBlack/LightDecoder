@@ -21,6 +21,7 @@ import com.google.android.material.color.MaterialColors
 import com.lightdecoder.R
 import com.lightdecoder.archive.MediaRow
 import com.lightdecoder.archive.MessageRow
+import com.lightdecoder.chat.SharedLocation
 import com.lightdecoder.databinding.ItemDayHeaderBinding
 import com.lightdecoder.databinding.ItemMediaPartBinding
 import com.lightdecoder.databinding.ItemMessageBinding
@@ -1192,7 +1193,17 @@ class MessagesAdapter(
                     true
                 }
             } else {
-                pb.mediaFileName.text = part.fileName.ifBlank { part.mime.ifBlank { container.context.getString(R.string.chat_media_file) } }
+                if (SharedLocation.isLocation(part.mime, part.fileName)) {
+                    val context = container.context
+                    pb.mediaFileIcon.setImageResource(R.drawable.ic_place)
+                    pb.mediaFileName.maxLines = 2
+                    pb.mediaFileName.text = context.getString(
+                        R.string.chat_location_open,
+                        SharedLocation.title(part.fileName).ifBlank { context.getString(R.string.chat_location) },
+                    )
+                } else {
+                    pb.mediaFileName.text = part.fileName.ifBlank { part.mime.ifBlank { container.context.getString(R.string.chat_media_file) } }
+                }
                 pb.mediaFile.setOnClickListener { callbacks.onMediaTap(row, part) }
             }
             val canAskFullSize = part.needsFullSize && !part.fullSizeRequested && !row.isLocal

@@ -59,6 +59,7 @@
         android:visibility="gone">
 
         <ImageView
+            android:id="@+id/mediaFileIcon"
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:importantForAccessibility="no"

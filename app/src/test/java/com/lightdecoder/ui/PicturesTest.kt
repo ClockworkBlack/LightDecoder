@@ -314,6 +314,34 @@ class PicturesTest {
         assertEquals(300 to 150, MediaImageView.fit(64, 32, 700, 900, 300))
     }
 
+    // --- a location someone sent -----------------------------------------------------------
+
+    @Test
+    fun aLocationShowsAsOneAndOpensInMaps() {
+        val (manager, fake) = env.pairedManager()
+        seedConversation()
+        fake.media["loc"] = "BEGIN:VCARD\r\nFN:Current Location\r\nitem1.URL;type=pref:http://maps.apple.com/?ll=40.7484\\,-73.9857\r\nEND:VCARD\r\n".toByteArray()
+        env.repo.upsertMessage(
+            message("m1", PartDto(partId = "0", kind = "media", mediaId = "loc", mime = "text/x-vlocation", fileName = "Current Location.loc.vcf", size = 100))
+        )
+        val row = env.repo.messages("c1", limit = 10).single()
+        withAdapter(manager, row) { holder ->
+            val part = (holder as MessagesAdapter.MessageHolder).binding.mediaContainer.getChildAt(0)
+            assertEquals(View.VISIBLE, part.findViewById<View>(R.id.mediaFile).visibility)
+            assertEquals("Current Location\nTap to open in Maps", part.findViewById<android.widget.TextView>(R.id.mediaFileName).text.toString())
+        }
+        ActivityScenario.launch<ThreadActivity>(RelayIntents.thread(app, "c1").setFlags(0)).use { scenario ->
+            scenario.onActivity { it.onMediaTap(row, row.media.single()) }
+            var opened: android.content.Intent? = null
+            waitUntil("the map") {
+                opened = shadowOf(app as Application).nextStartedActivity
+                opened != null
+            }
+            assertEquals(android.content.Intent.ACTION_VIEW, opened!!.action)
+            assertEquals("geo:40.748400,-73.985700?q=40.748400,-73.985700(Current%20Location)", opened!!.dataString)
+        }
+    }
+
     // --- helpers ---------------------------------------------------------------------------
 
     private object NoCallbacks : MessagesAdapter.Callbacks {

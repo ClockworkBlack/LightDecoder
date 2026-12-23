@@ -253,6 +253,7 @@
     <string name="imessage_invisible_ink_hidden">Invisible Ink: tap to reveal</string>
     <!-- %1$s: the iMessage app's name, or imessage_app_unnamed. -->
     <string name="imessage_app_only_on_apple">%1$s can only be opened on an iPhone, iPad or Mac.</string>
+    <string name="imessage_find_my_only_on_apple">Live location (Find My) opens only on an Apple device. Ask them to send their current location instead.</string>
     <string name="imessage_app_unnamed">This iMessage app</string>
     <!-- iMessage apps played in a separately installed extension app (OpenPigeon for GamePigeon). -->
     <!-- The composer's attach choices in an iMessage chat, when an extension app is installed. -->

@@ -60,4 +60,10 @@ class IMessageBubblesTest {
         assertEquals("8 Ball", IMessageBubbles.appLines(app.copy(caption = "")).caption)
         assertEquals("", IMessageBubbles.appLines(app.copy(name = IMessageExtra.UNNAMED_APP)).appName)
     }
+
+    @Test
+    fun aFindMyCardIsToldFromOtherApps() {
+        assertTrue(IMessageExtra.App(bundleId = "com.apple.messages.MSMessageExtensionBalloonPlugin:0000000000:com.apple.findmy.FindMyMessagesApp").isFindMy)
+        assertFalse(IMessageExtra.App(bundleId = "com.gamerdelights.gamepigeon.ext").isFindMy)
+    }
 }

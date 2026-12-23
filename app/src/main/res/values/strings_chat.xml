@@ -285,6 +285,10 @@
     <string name="chat_media_picture">Picture</string>
     <string name="chat_media_video">Video</string>
     <string name="chat_media_file">Attachment</string>
+    <!-- A location someone sent. %1$s: what their phone called it ("Current Location"). -->
+    <string name="chat_location">Location</string>
+    <string name="chat_location_open">%1$s\nTap to open in Maps</string>
+    <string name="chat_location_unreadable">This location could not be read.</string>
     <string name="chat_media_downloading">Downloading…</string>
     <string name="chat_media_unavailable">This attachment is not available.</string>
     <string name="chat_media_connect_to_load">Connect to load</string>

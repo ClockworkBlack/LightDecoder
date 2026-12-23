@@ -164,6 +164,9 @@ data class IMessageExtra(
         /** What the card says in one line, as a message's text (the list's snippet, search): [cardCaption], else the app's name. */
         fun summary(): String = cardCaption.ifBlank { shownName }
 
+        /** Whether it is Find My's card: a live location shared or asked for, which needs an Apple Account to see. */
+        val isFindMy: Boolean get() = bundleId.contains("com.apple.findmy", ignoreCase = true)
+
         /** Whether a tap can open it in the browser (an app that keeps its state in a web address, as a Mac opens it). */
         val opensInBrowser: Boolean get() = isWebAddress(url)
 
