@@ -16,13 +16,15 @@ class DirectLogicTest {
     // --- unsend window ---------------------------------------------------------------------
 
     @Test
-    fun theUnsendWindowIsTwoMinutes() {
+    fun theUnsendWindowIsAnHourAndApplesTwoMinutes() {
         val sent = 1_000_000L
         assertTrue(UnsendWindow.canUnsend(sent, sent))
-        assertTrue(UnsendWindow.canUnsend(sent, sent + 119_999))
-        assertFalse(UnsendWindow.canUnsend(sent, sent + 120_000))
-        assertEquals(90_000L, UnsendWindow.remaining(sent, sent + 30_000))
-        assertEquals(0L, UnsendWindow.remaining(sent, sent + 500_000))
+        assertTrue(UnsendWindow.canUnsend(sent, sent + 3_599_999))
+        assertFalse(UnsendWindow.canUnsend(sent, sent + 3_600_000))
+        assertTrue(UnsendWindow.withinApples(sent, sent + 119_999))
+        assertFalse(UnsendWindow.withinApples(sent, sent + 120_000))
+        assertEquals(3_570_000L, UnsendWindow.remaining(sent, sent + 30_000))
+        assertEquals(0L, UnsendWindow.remaining(sent, sent + 5_000_000))
     }
 
     // --- phone registration by SMS -----------------------------------------------------------

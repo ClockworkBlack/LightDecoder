@@ -1217,12 +1217,19 @@ class BlueBubblesScreenTest {
             two.waitUntil("the reactions' details") {
                 (ShadowDialog.getLatestDialog() as? AlertDialog)?.let { two.hasText(it.window!!.decorView, "Alice") } == true
             }
-            // Unsend tapped after Apple's 2 minutes (a sheet left open): too late, and nothing asked.
+            // Unsend past Apple's 2 minutes, within the hour: asked about first, and nothing sent yet.
             scenario.onActivity { activity -> activity.unsendIMessage(rowOf(activity, "Mine just now").copy(timestampMs = now - 3 * 60_000L)) }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val late = latestDialog()
+            assertEquals(two.app.getString(R.string.imessage_unsend_late), late.findViewById<android.widget.TextView>(android.R.id.message)?.text?.toString())
+            assertEquals(3, asked.size)
+            late.dismiss()
+            // Past the hour (a sheet left open): too late, and nothing asked.
+            scenario.onActivity { activity -> activity.unsendIMessage(rowOf(activity, "Mine just now").copy(timestampMs = now - 61 * 60_000L)) }
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             val tooLate = latestDialog()
             assertTrue("titled Unsend", two.hasText(tooLate.window!!.decorView, two.app.getString(R.string.imessage_action_unsend)))
-            assertEquals(two.app.getString(R.string.imessage_unsend_too_late), tooLate.findViewById<android.widget.TextView>(android.R.id.message)?.text?.toString())
+            assertEquals(two.app.getString(R.string.imessage_unsend_too_late_direct), tooLate.findViewById<android.widget.TextView>(android.R.id.message)?.text?.toString())
             assertEquals(3, asked.size)
             scenario.onActivity { activity -> assertEquals(null, shadowOf(activity).nextStartedActivity) }
             assertFalse(com.lightdecoder.imessage.IMessageLog.read(two.app).any { it.contains("OpenBubbles opened") })
@@ -1269,7 +1276,8 @@ class BlueBubblesScreenTest {
         two.seedConversation(ChatService.MESSAGES, "c1", "Alice", lastTs = 1_000, number = "+1 555-123-4567")
         val now = System.currentTimeMillis()
         directMessage("M2", "Oops, wrong one", now - 30_000, mine = true)
-        directMessage("M3", "An old one", now - 10 * 60_000, mine = true)
+        directMessage("M3", "An old one", now - 20 * 60_000, mine = true)
+        directMessage("M9", "Over an hour old", now - 61 * 60_000, mine = true)
         // One OpenBubbles' notification showed before the library: no GUID for Apple to know it by.
         imRepo.upsertMessage(
             com.lightdecoder.relay.MessageDto(
@@ -1290,11 +1298,30 @@ class BlueBubblesScreenTest {
             assertEquals(com.lightdecoder.imessage.direct.DirectWire.UNSEND, asked.single().first)
             assertEquals("M2", asked.single().second.getString("guid"))
             assertEquals("system", imRepo.message("imsg:M2")!!.direction)
-            // Too late for Apple: no Unsend, but still Edit (15 minutes).
-            scenario.onActivity { activity -> activity.onMessageLongPress(rowOf(activity, "An old one")) }
+            // Past the hour: neither Unsend nor Edit.
+            scenario.onActivity { activity -> activity.onMessageLongPress(rowOf(activity, "Over an hour old")) }
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             assertEquals(View.GONE, ShadowDialog.getLatestDialog().findViewById<View>(R.id.actionUnsend).visibility)
-            assertEquals(View.VISIBLE, ShadowDialog.getLatestDialog().findViewById<View>(R.id.actionEdit).visibility)
+            assertEquals(View.GONE, ShadowDialog.getLatestDialog().findViewById<View>(R.id.actionEdit).visibility)
+            // Past Apple's times, within the hour: the edit box says their iPhone may ignore it ...
+            scenario.onActivity { activity -> activity.onMessageLongPress(rowOf(activity, "An old one")) }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            ShadowDialog.getLatestDialog().findViewById<View>(R.id.actionEdit).performClick()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val editing = latestDialog()
+            assertEquals(two.app.getString(R.string.imessage_edit_note_late), editing.findViewById<android.widget.TextView>(android.R.id.message)?.text?.toString())
+            editing.dismiss()
+            // ... and an unsend is asked about first, then goes.
+            scenario.onActivity { activity -> activity.onMessageLongPress(rowOf(activity, "An old one")) }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            ShadowDialog.getLatestDialog().findViewById<View>(R.id.actionUnsend).performClick()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val late = latestDialog()
+            assertEquals(two.app.getString(R.string.imessage_unsend_late), late.findViewById<android.widget.TextView>(android.R.id.message)?.text?.toString())
+            assertEquals(1, asked.size)
+            late.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            two.waitUntil("the late unsend") { imRepo.message("imsg:M3")?.direction == "system" }
+            assertEquals("M3", asked.last().second.getString("guid"))
             // No GUID: no Edit, Unsend or tapbacks, and no OpenBubbles.
             scenario.onActivity { activity -> activity.onMessageLongPress(rowOf(activity, "From OpenBubbles' days")) }
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
@@ -1303,7 +1330,7 @@ class BlueBubblesScreenTest {
             assertEquals(View.GONE, sheet.findViewById<View>(R.id.actionEdit).visibility)
             assertEquals(View.GONE, sheet.findViewById<View>(R.id.reactionRow).visibility)
             scenario.onActivity { activity -> assertEquals(null, shadowOf(activity).nextStartedActivity) }
-            assertEquals(1, asked.size)
+            assertEquals(2, asked.size)
         }
     }
 

@@ -12,6 +12,12 @@ internal object EditRule {
      */
     const val WINDOW_MS = 15 * 60 * 1000L
 
+    /**
+     * iMessages through the library can be edited for an hour, the owner's choice. An iPhone
+     * offers it for [WINDOW_MS] and may ignore a later one: the edit box says so then.
+     */
+    const val IMESSAGE_WINDOW_MS = 60 * 60 * 1000L
+
     /** One's own sent message, text alone, still young enough, in a service that can edit. */
     fun canEdit(row: MessageRow, capabilities: Set<Capability>, nowMs: Long = System.currentTimeMillis()): Boolean =
         Capability.EDIT in capabilities &&

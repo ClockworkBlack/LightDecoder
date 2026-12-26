@@ -1322,9 +1322,16 @@ fun interface PhoneVerifier {
     suspend fun verify(pushToken: ByteArray): PhoneRegSms.Response
 }
 
-/** Apple lets an iMessage be unsent for 2 minutes after it was sent. */
+/**
+ * How long an iMessage can be unsent here: an hour, the owner's choice. An iPhone offers it for 2
+ * minutes ([APPLE_MS]) and may ignore a later one, so past that the user is asked first.
+ */
 object UnsendWindow {
-    const val MS = 2 * 60 * 1000L
+    const val MS = 60 * 60 * 1000L
+    const val APPLE_MS = 2 * 60 * 1000L
+
+    /** Whether it is still within the time an iPhone itself allows. */
+    fun withinApples(sentAt: Long, now: Long): Boolean = now - sentAt < APPLE_MS
 
     /** Milliseconds left to unsend, or 0 when the window has passed. */
     fun remaining(sentAt: Long, now: Long): Long = (sentAt + MS - now).coerceAtLeast(0)

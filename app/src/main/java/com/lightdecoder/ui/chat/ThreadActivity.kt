@@ -4371,7 +4371,13 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         }
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.chat_edit_title)
-            .setMessage(if (link.service == ChatService.IMESSAGE) R.string.imessage_edit_note else R.string.chat_edit_note)
+            .setMessage(
+                when {
+                    link.service != ChatService.IMESSAGE -> R.string.chat_edit_note
+                    System.currentTimeMillis() - row.timestampMs < EditRule.WINDOW_MS -> R.string.imessage_edit_note
+                    else -> R.string.imessage_edit_note_late
+                }
+            )
             .setView(box)
             .setPositiveButton(R.string.chat_edit_save) { _, _ ->
                 val (text, runs) = TextRuns.trimmed(field.text?.toString().orEmpty(), if (formats) ComposerFormatting.runs(field.text ?: "") else emptyList())
@@ -4683,8 +4689,9 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
     }
 
     /**
-     * One of the user's iMessages, within the 2 minutes Apple allows ([UnsendWindow]): through the
-     * iMessage library it is retracted straight away. Without the library, OpenBubbles opens on the
+     * One of the user's iMessages, within the hour ([UnsendWindow]): through the iMessage library it
+     * is retracted straight away, or past Apple's own 2 minutes once the user has read that the
+     * other iPhone may keep it. Without the library, OpenBubbles opens on the
      * chat (its notification has no unsend button), where a long press on it offers Undo Send.
      */
     @androidx.annotation.VisibleForTesting
@@ -4692,7 +4699,17 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         // Sent through the iMessage library: unsent straight away, and Apple's answer is shown.
         val direct = com.lightdecoder.imessage.direct.DirectLink.get(this)
         if (direct.canUnsend(row, reachable = row.conversationId in directReachable)) {
-            unsendDirectly(direct, row)
+            if (UnsendWindow.withinApples(row.timestampMs, System.currentTimeMillis())) {
+                unsendDirectly(direct, row)
+                return
+            }
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.imessage_action_unsend)
+                .setMessage(R.string.imessage_unsend_late)
+                .setPositiveButton(R.string.imessage_action_unsend) { _, _ -> if (isShown(row)) unsendDirectly(direct, row) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+                .let(::trackConfirm)
             return
         }
         val chat = row.conversationId
@@ -4700,11 +4717,11 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         val now = System.currentTimeMillis()
         val age = now - row.timestampMs
         // Through the library only a message still in time is offered; one that is not any more is too late.
-        if (direct.active || !UnsendWindow.canUnsend(row.timestampMs, now)) {
-            com.lightdecoder.imessage.IMessageLog.add(this, "$ref: unsend asked ${age / 60_000} min after sending (too late for Apple)")
+        if (direct.active || !UnsendWindow.withinApples(row.timestampMs, now)) {
+            com.lightdecoder.imessage.IMessageLog.add(this, "$ref: unsend asked ${age / 60_000} min after sending (too late)")
             MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.imessage_action_unsend)
-                .setMessage(R.string.imessage_unsend_too_late)
+                .setMessage(if (direct.active) R.string.imessage_unsend_too_late_direct else R.string.imessage_unsend_too_late)
                 .setPositiveButton(R.string.imessage_delete_here) { _, _ -> confirmDeleteMessage(row) }
                 .setNegativeButton(android.R.string.cancel, null)
                 .show()

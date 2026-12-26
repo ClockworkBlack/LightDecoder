@@ -269,29 +269,29 @@ class DirectLinkTest {
     }
 
     @Test
-    fun editsAndUnsendsKeepApplesTimesAndTheUsersOwnStillComeLate() {
+    fun editsAndUnsendsCountForAnHourAndTheUsersOwnStillComeLate() {
         val link = DirectLink.get(context)
         val sent = 1_700_000_000_000L
         link.apply(incoming("W1", bob, "first", ts = sent))
         fun edit(guid: String, from: String, text: String, at: Long) =
             link.apply(event("E-$text", from, PushChatMessage.Edit(EditMessage(guid, 0UL, listOf(textPart(text)))), ts = at))
-        // 21 minutes after it was sent: past Apple's 15, and a device's clock 5 minutes off.
-        edit("W1", bob, "too late", sent + 21 * 60_000L)
+        // 66 minutes after it was sent: past the hour, and a device's clock 5 minutes off.
+        edit("W1", bob, "too late", sent + 66 * 60_000L)
         assertEquals("first", repo.message("imsg:W1")!!.text)
-        // 19 minutes: within them, give or take a clock.
-        edit("W1", bob, "edit 1", sent + 19 * 60_000L)
+        // 64 minutes: within them, give or take a clock.
+        edit("W1", bob, "edit 1", sent + 64 * 60_000L)
         assertEquals("edit 1", repo.message("imsg:W1")!!.text)
-        for (n in 2..5) edit("W1", bob, "edit $n", sent + 19 * 60_000L + n)
+        for (n in 2..5) edit("W1", bob, "edit $n", sent + 64 * 60_000L + n)
         assertEquals("edit 5", repo.message("imsg:W1")!!.text)
         assertEquals(5, IMessageExtra.parse(repo.message("imsg:W1")!!.extra).edits)
         // A sixth: past Apple's five.
-        edit("W1", bob, "edit 6", sent + 19 * 60_000L + 6)
+        edit("W1", bob, "edit 6", sent + 64 * 60_000L + 6)
         assertEquals("edit 5", repo.message("imsg:W1")!!.text)
-        // Unsent 8 minutes after: past Apple's 2 (and 5 more); 6 minutes after: taken.
+        // Unsent 66 minutes after: past the hour (and 5 minutes more); 64 minutes after: taken.
         link.apply(incoming("W2", bob, "oops", ts = sent))
-        link.apply(event("U-late", bob, PushChatMessage.Unsend(UnsendMessage("W2", 0UL)), ts = sent + 8 * 60_000L))
+        link.apply(event("U-late", bob, PushChatMessage.Unsend(UnsendMessage("W2", 0UL)), ts = sent + 66 * 60_000L))
         assertEquals("in", repo.message("imsg:W2")!!.direction)
-        link.apply(event("U-ok", bob, PushChatMessage.Unsend(UnsendMessage("W2", 0UL)), ts = sent + 6 * 60_000L))
+        link.apply(event("U-ok", bob, PushChatMessage.Unsend(UnsendMessage("W2", 0UL)), ts = sent + 64 * 60_000L))
         assertEquals("system", repo.message("imsg:W2")!!.direction)
         // The user's own, made on their iPhone in time and handed over only now (years after, here): taken.
         sentHere("W3", "on my wya", ts = sent)
@@ -942,9 +942,9 @@ class DirectLinkTest {
         // Text in another part than the first: an edit of part 0 would not say which.
         assertFalse(DirectLink.editable(row(extra = IMessageExtra(parts = mapOf(0 to "a", 1 to "b")))))
         assertTrue(DirectLink.editable(row(extra = IMessageExtra(parts = mapOf(0 to "on my way"), edits = 2))))
-        // 15 minutes, 5 edits.
-        assertTrue(DirectLink.inEditWindow(row(ageMs = 15 * 60_000L - 1), NOW))
-        assertFalse(DirectLink.inEditWindow(row(ageMs = 15 * 60_000L), NOW))
+        // An hour, 5 edits.
+        assertTrue(DirectLink.inEditWindow(row(ageMs = 60 * 60_000L - 1), NOW))
+        assertFalse(DirectLink.inEditWindow(row(ageMs = 60 * 60_000L), NOW))
         assertTrue(DirectLink.inEditWindow(row(extra = IMessageExtra(edits = 4)), NOW))
         assertFalse(DirectLink.inEditWindow(row(extra = IMessageExtra(edits = 5)), NOW))
     }
@@ -979,8 +979,10 @@ class DirectLinkTest {
         assertTrue(link.canReact(repo.message("imsg:B0")!!))
         assertFalse("someone else's", link.canEdit(repo.message("imsg:B0")!!, now))
         assertFalse("someone else's", link.canUnsend(repo.message("imsg:B0")!!, now))
-        assertFalse("too late", link.canEdit(mine, now + 15 * 60_000L))
-        assertFalse("too late", link.canUnsend(mine, now + 60_000L))
+        assertTrue("within the hour", link.canEdit(mine, now + 58 * 60_000L))
+        assertTrue("within the hour", link.canUnsend(mine, now + 58 * 60_000L))
+        assertFalse("too late", link.canEdit(mine, now + 59 * 60_000L))
+        assertFalse("too late", link.canUnsend(mine, now + 59 * 60_000L))
         assertFalse("Apple said it failed", link.canUnsend(mine.copy(status = DirectArchive.STATUS_FAILED), now))
         // A Blue Bubbles group has no iMessage group id: nothing can reach it.
         val group = mine.copy(id = "imsg:G2", conversationId = "imsg:group:members:a,b")
@@ -1058,9 +1060,9 @@ class DirectLinkTest {
         }
         assertEquals("first", repo.message("imsg:E6")!!.text)
         assertEquals(0L, repo.message("imsg:E6")!!.editedAtMs)
-        // Too late (16 minutes): not even asked, and the screen says so in its own words.
+        // Too late (61 minutes): not even asked, and the screen says so in its own words.
         asked.clear()
-        sentHere("E7", "old", ts = now - 16 * 60_000L)
+        sentHere("E7", "old", ts = now - 61 * 60_000L)
         try {
             runBlocking { link.edit("imsg:E7", "new") }
             fail("edited too late")

@@ -8,6 +8,20 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.16 (versionCode 101) - iMessages can be edited and unsent for an hour
+
+The owner's wish: a longer time limit to edit and unsend, above all for what others send here.
+
+- Received: an edit or unsend by the message's own sender is taken up to an hour after it was sent
+  (`EditRule.IMESSAGE_WINDOW_MS`, `UnsendWindow.MS`; as before, 5 minutes more for clocks). Until now
+  Apple's 15 and 2 minutes. An iPhone still offers its user only those, so later ones can come only
+  from other apps. Five edits stay the most.
+- The user's own: Edit and Unsend are offered for an hour through the library. Past Apple's times
+  the edit box and a question before the unsend say the other iPhone may ignore it: whether one
+  does, and whether Apple's servers pass it on, is not known here and not tried.
+- WhatsApp's 15 minutes and what is handed to OpenBubbles (15 and 2) are unchanged.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 102**.
+
 ## 0.5.73.15 (versionCode 100) - a location someone sends shows as one and opens in Maps
 
 The owner's wish: see and receive locations shared over iMessage. An iPhone's "Send My Current

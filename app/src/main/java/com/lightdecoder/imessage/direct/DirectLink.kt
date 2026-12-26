@@ -1072,14 +1072,14 @@ class DirectLink private constructor(
 
     /**
      * Whether [row] is one of the user's iMessages the library can unsend now: [unsendable], within
-     * Apple's 2 minutes, in a chat it can reach. A caller that already knows whether the chat can be
+     * the hour ([UnsendWindow]), in a chat it can reach. A caller that already knows whether the chat can be
      * reached ([canSend]) passes it as [reachable], so the archive is not read again.
      */
     fun canUnsend(row: MessageRow, now: Long = System.currentTimeMillis(), reachable: Boolean? = null): Boolean =
         active && unsendable(row) && UnsendWindow.canUnsend(row.timestampMs, now) && (reachable ?: canSend(row.conversationId))
 
     /**
-     * Retracts one part of one of the user's iMessages within Apple's 2-minute window. Who it went
+     * Retracts one part of one of the user's iMessages within the hour ([UnsendWindow]). Who it went
      * to comes from the archive, so this works after a restart of either process. Here that part
      * then goes, as when it is unsent on another device: with nothing left the message reads "You
      * unsent a message.", as on an iPhone. Throws [DirectEngine.ImessageError] saying why when it
@@ -1107,7 +1107,7 @@ class DirectLink private constructor(
 
     /**
      * Whether [row] is one of the user's iMessages the library can edit now: text only, sent with
-     * a GUID, younger than 15 minutes, edited fewer than 5 times, in a chat it can reach. A caller
+     * a GUID, younger than an hour, edited fewer than 5 times, in a chat it can reach. A caller
      * that already knows whether the chat can be reached ([canSend]) passes it as [reachable].
      */
     fun canEdit(row: MessageRow, now: Long = System.currentTimeMillis(), reachable: Boolean? = null): Boolean =
@@ -1116,7 +1116,7 @@ class DirectLink private constructor(
     /**
      * Changes the text of one of the user's iMessages ([canEdit]): Apple's answer is waited for,
      * then the message reads [text] here too, marked edited. Throws a [RelayException] with
-     * [RelayException.INVALID_ARGUMENT] when it is too late (15 minutes, or 5 edits), else
+     * [RelayException.INVALID_ARGUMENT] when it is too late (an hour, or 5 edits), else
      * [DirectEngine.ImessageError] saying why when it does not go through. [runs] format the new
      * text (none: plain), as an iPhone sends an edit of formatted text.
      */
@@ -1714,7 +1714,7 @@ class DirectLink private constructor(
 
     /**
      * Whether a change at [atMs] (Apple's time of it; 0: now) of a message sent at [sentAt] is within
-     * Apple's [windowMs] of it, give or take a device's clock ([DirectArchive.MAX_FUTURE_MS]). The
+     * [windowMs] of it, give or take a device's clock ([DirectArchive.MAX_FUTURE_MS]). The
      * change's own time is what counts, not when it got here: one the user made on another device,
      * or anyone's, can arrive long after (the phone off, or Apple's journal after a restart).
      */
@@ -2042,7 +2042,7 @@ class DirectLink private constructor(
     /**
      * The sender edited a part: the message's text is rebuilt from its parts, marked edited. The
      * same edit handed over again (Apple's journal does that after a restart) counts once. Taken
-     * only from the message's own sender, in its chat, within Apple's 15 minutes of it being sent
+     * only from the message's own sender, in its chat, within an hour of it being sent
      * and for 5 edits at most ([inWindow]).
      */
     private fun edit(update: DirectArchive.Update.Edit) {
@@ -2058,7 +2058,7 @@ class DirectLink private constructor(
         // The same edit again (Apple's journal after a restart), or one that changes nothing of the part: nothing to do.
         val same = extra.runs[update.part].orEmpty() == newRuns && extra.mentions[update.part].orEmpty() == newMentions
         if (parts[update.part] == update.text && (update.atMs <= row.editedAtMs || same)) return
-        if (!inWindow(row.timestampMs, update.atMs, EditRule.WINDOW_MS)) return refused("an edit", row.conversationId, "after Apple's 15 minutes")
+        if (!inWindow(row.timestampMs, update.atMs, EditRule.IMESSAGE_WINDOW_MS)) return refused("an edit", row.conversationId, "more than an hour after")
         if (extra.edits >= IMessageExtra.MAX_EDITS) return refused("an edit", row.conversationId, "past Apple's ${IMessageExtra.MAX_EDITS} edits")
         val runs = extra.withRuns(update.part, newRuns)
         val mentions = extra.withMentions(update.part, newMentions)
@@ -2074,7 +2074,7 @@ class DirectLink private constructor(
      * The sender unsent a part. Nothing of the message left: it gives way to "… unsent a
      * message." Else only that part goes, and is remembered as unsent, so the same unsend handed
      * over again changes nothing. Taken only from the message's own sender, in its chat, within
-     * Apple's 2 minutes of it being sent ([inWindow]).
+     * an hour of it being sent ([inWindow]).
      */
     private fun unsent(update: DirectArchive.Update.Unsent) {
         val row = repo.message(update.messageId) ?: return hold(update.messageId, update)
@@ -2083,7 +2083,7 @@ class DirectLink private constructor(
         if (!inChatOf(row, update.conversationId, update.groupGuid)) return refused("an unsend", row.conversationId, "from another chat")
         val extra = IMessageExtra.parse(row.extra)
         if (update.part in extra.unsent) return
-        if (!inWindow(row.timestampMs, update.atMs, UnsendWindow.MS)) return refused("an unsend", row.conversationId, "after Apple's 2 minutes")
+        if (!inWindow(row.timestampMs, update.atMs, UnsendWindow.MS)) return refused("an unsend", row.conversationId, "more than an hour after")
         val parts = partsOf(row, extra)
         val partId = DirectArchive.partId(update.part)
         val media = row.media.map { it.partId }
@@ -3452,9 +3452,9 @@ class DirectLink private constructor(
             return extra.parts.keys.all { it == 0 } && row.media.all { it.partId == DirectArchive.partId(0) }
         }
 
-        /** Whether [row] is still young enough to edit (15 minutes) and was edited fewer than 5 times. */
+        /** Whether [row] is still young enough to edit (an hour) and was edited fewer than 5 times. */
         internal fun inEditWindow(row: MessageRow, now: Long): Boolean =
-            now - row.timestampMs < EditRule.WINDOW_MS &&
+            now - row.timestampMs < EditRule.IMESSAGE_WINDOW_MS &&
                 IMessageExtra.parse(row.extra).edits < IMessageExtra.MAX_EDITS
 
         /** Whether [row] can take a tapback: a message (not a row of the conversation's own) Apple knows by its GUID. */

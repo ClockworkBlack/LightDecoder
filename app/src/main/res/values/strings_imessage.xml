@@ -71,6 +71,8 @@
     <string name="imessage_react_how">In OpenBubbles, double-tap the message and pick %1$s.</string>
     <string name="imessage_replying_to">Replying to %1$s (sent as an iMessage of its own)</string>
     <string name="imessage_unsend_how">In OpenBubbles, long-press the message and tap Undo Send. Then delete it here too.</string>
+    <string name="imessage_unsend_late">It is past the 2 minutes an iPhone allows, so their iPhone may ignore this. The message would then be gone from this phone but not from theirs.</string>
+    <string name="imessage_unsend_too_late_direct">An iMessage can only be unsent here within an hour of sending, so it stays on their iPhone. You can still delete it here, on this phone only.</string>
     <string name="imessage_unsend_too_late">Apple only lets an iMessage be unsent within 2 minutes of sending, so it stays on their iPhone. You can still delete it here, on this phone only.</string>
     <string name="imessage_delete_here">Delete here</string>
     <string name="imessage_link">Link an iMessage chat\u2026</string>
@@ -129,7 +131,8 @@
     <string name="imessage_unsent">%1$s unsent a message.</string>
 
     <!-- Direct mode: edits and tapbacks, as an iPhone words them. -->
-    <string name="imessage_edit_note">They see the new text, marked Edited. You can edit up to 5 times within 15 minutes.</string>
+    <string name="imessage_edit_note">They see the new text, marked Edited. You can edit up to 5 times within an hour.</string>
+    <string name="imessage_edit_note_late">It is past the 15 minutes an iPhone allows, so their iPhone may ignore this and keep showing the old text.</string>
     <string name="imessage_edited">Edited</string>
     <string name="imessage_edited_at">Edited at %1$s</string>
     <!-- Someone's tapback on the user's message, in its notification. %1$s: the message (imessage_tapback_quote or imessage_tapback_a_message). -->
@@ -182,7 +185,7 @@
     <string name="imessage_direct_react_not_possible">Tapbacks only go on iMessages that came or went through LightDecoder\'s iMessage.</string>
     <string name="imessage_direct_unsend_no_guid">Only iMessages that went through LightDecoder\'s iMessage can be unsent here.</string>
     <string name="imessage_direct_unsend_not_yours">Only your own messages can be unsent.</string>
-    <string name="imessage_direct_unsend_too_late">Too late to unsend: Apple only allows it within 2 minutes of sending.</string>
+    <string name="imessage_direct_unsend_too_late">Too late to unsend: it can only be done within an hour of sending.</string>
 
     <!--
         Direct mode: the same places as above, worded for the bundled iMessage library (no
