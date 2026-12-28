@@ -180,27 +180,32 @@ class LinkRound2Test {
         seedConversation("c2", "Bob")
         for (i in 1..60) env.repo.upsertMessage(textMessage("b$i", "c2", i * 1_000L))
 
+        val bobTapped = CountDownLatch(1)
         val controller = Robolectric.buildActivity(ThreadActivity::class.java, RelayIntents.thread(app, "c0").setFlags(0)).setup()
         try {
             val activity = controller.get()
             settle()
             fake.fetches.clear()
             val looper = shadowOf(Looper.getMainLooper())
-            // Alice's notification; her rows are read and her list is being built ...
+            // Alice's notification; her rows are read and her list is being built (held until Bob is
+            // tapped: a list this short can be done at once, and then she was on screen and is read) ...
+            ThreadActivity.beforeListBuild = { bobTapped.await(20, TimeUnit.SECONDS) }
             InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, RelayIntents.thread(app, "c1").setFlags(0))
             val deadline = System.currentTimeMillis() + 10_000
             while (activity.supportActionBar?.title?.toString() != "Alice") {
                 if (System.currentTimeMillis() > deadline) fail("Alice's rows never arrived")
-                // One main-thread task at a time, so the build's hand-over does not run yet.
                 if (!looper.isIdle) looper.runOneTask() else Thread.sleep(5)
             }
             // ... when Bob's notification is tapped.
             InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(activity, RelayIntents.thread(app, "c2").setFlags(0))
+            bobTapped.countDown()
             waitUntil("Bob's rows") { activity.supportActionBar?.title?.toString() == "Bob" }
             settle(10)
             assertTrue("Bob was paged from the phone with Alice's numbers: ${fake.fetches}", fake.fetches.none { it.first == "c2" })
             assertTrue("Alice left as she was", env.repo.conversation("c1")!!.unread)
         } finally {
+            ThreadActivity.beforeListBuild = null
+            bobTapped.countDown()
             controller.pause().stop().destroy()
         }
     }

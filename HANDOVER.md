@@ -21,6 +21,8 @@ and sends as normal. From the code (no problem report seen): the new-conversatio
 - With none stored, the screen says to message them once in Google Messages
   (`chat_start_no_conversation`), not that anything was deleted. Groups are not looked up here.
 - Test: ReplacedConversationTest `aContactThePhoneGivesNoConversationFor...`.
+- `LinkRound2Test.aLoadThatOutlivesAThreadSwitch...` is deterministic now: it holds the list's build
+  (`ThreadActivity.beforeListBuild`) until the other chat is tapped. Its short list could be done before.
 - Next full update from the 0.5.74 line: **0.5.76 / versionCode 103**.
 
 ## 0.5.73.16 (versionCode 101) - iMessages can be edited and unsent for an hour

@@ -1190,6 +1190,7 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
         var shownThreads = ReplyThreads.Threads.NONE
         val inChat = threadsInChat
         val items = withContext(Dispatchers.Default) {
+            beforeListBuild?.invoke()
             // An iPhone's reactions arrive as texts ("Loved an image"): shown on their message instead.
             val rows = Tapbacks.apply(shown)
             if (phone) shownThreads = ReplyThreads.threads(rows, known)
@@ -5237,6 +5238,11 @@ class ThreadActivity : AppCompatActivity(), MessagesAdapter.Callbacks {
     }
 
     companion object {
+        /** Runs off the main thread before a list is built (a test holds the build with it). */
+        @Volatile
+        @androidx.annotation.VisibleForTesting
+        internal var beforeListBuild: (() -> Unit)? = null
+
         private const val HAND_OFF_KEEP_MS = 24 * 60 * 60 * 1000L
 
         /** Under the cache: the copies of files "Send as Text Message" hands to the Messages link. */
