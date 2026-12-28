@@ -4,9 +4,11 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lightdecoder.archive.LocalState
 import com.lightdecoder.archive.OutboxStatus
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -180,6 +182,29 @@ class ReplacedConversationTest {
         val again = manager.sendText("old", "and now?")
         env.eventually(manager, what = "failed") { env.repo.outbox(again)?.status == OutboxStatus.FAILED }
         assertEquals(4, fake.sent.size)
+    }
+
+    @Test
+    fun aContactThePhoneGivesNoConversationForOpensTheOneStoredHere() {
+        val (manager, fake) = env.pairedManager()
+        seed("sms", 1_000, rcs = false)
+        seed("rcs", 2_000, rcs = true)
+        val ann = ParticipantDto(id = "p-ann", name = "Ann", number = "+15559990000")
+        seed("group", 3_000, true, me, sam, ann)
+        fake.goOnline()
+        env.eventually(manager, what = "online") { manager.state.value.isOnline }
+        // The phone's own answer comes first.
+        fake.conversationFor = { ConversationDto(id = "sms", name = "Sam", type = "SMS", lastMessageTs = 1_000, participants = listOf(me, sam)) }
+        assertEquals("sms", runBlocking { manager.startConversation(listOf("+15551230000"), null) })
+        // None from the phone: the newest one with them here, however the contact's number is written.
+        fake.conversationFor = { throw RelayException(RelayException.NOT_FOUND, "the phone returned no conversation (status SUCCESS)") }
+        assertEquals("rcs", runBlocking { manager.startConversation(listOf("+15551230000"), null) })
+        assertEquals("rcs", runBlocking { manager.startConversation(listOf("(555) 123-0000"), null) })
+        // Someone with no conversation of their own here (a group is not it), and a new group: it says so.
+        for (numbers in listOf(listOf("+15559990000"), listOf("+15551230000", "+15559990000"))) {
+            val e = assertThrows(RelayException::class.java) { runBlocking { manager.startConversation(numbers, null) } }
+            assertEquals(RelayException.NOT_FOUND, e.code)
+        }
     }
 
     @Test

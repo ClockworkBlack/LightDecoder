@@ -388,6 +388,7 @@
     <!-- New conversation -->
     <string name="chat_to_hint">Name or phone number</string>
     <string name="chat_use_number">Send to %1$s</string>
+    <string name="chat_start_no_conversation">Google Messages did not open a conversation with this contact. Send them a message in Google Messages on your phone once, then try again here.</string>
     <string name="chat_contacts_empty">No contacts yet. They load from your phone when the link is connected.</string>
     <string name="chat_contacts_no_match">No contact matches. Type a phone number to text it.</string>
     <string name="chat_wa_contacts_no_match">No contact matches. Type a phone number with its country code to message it.</string>

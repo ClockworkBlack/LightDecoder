@@ -1030,14 +1030,7 @@ class RelayManager private constructor(
         val key = spellings.firstNotNullOfOrNull { com.lightdecoder.imessage.IMessageAddress.key(it) } ?: return null
         // First the conversations the phone listed: Google Messages has usually listed the new one
         // already (the person's replies are in it), and nothing needs asking.
-        val listed = runCatching { repo.conversations(null) }.getOrDefault(emptyList())
-            .filter { it.id != conversationId && !it.isGroup && it.folderEnum != Folder.DELETED }
-            .filter { c ->
-                repo.participants(c.id).filter { !it.isMe }.singleOrNull()?.let { p ->
-                    listOf(p.number, p.formattedNumber).any { n -> n.isNotBlank() && com.lightdecoder.imessage.IMessageAddress.sameKey(com.lightdecoder.imessage.IMessageAddress.key(n), key) }
-                } == true
-            }
-            .maxByOrNull { it.lastMessageTs }
+        val listed = storedWith(key, except = conversationId)
         val now: ConversationDto? = if (listed != null) {
             null
         } else {
@@ -1070,6 +1063,21 @@ class RelayManager private constructor(
         )
         return into
     }
+
+    /**
+     * The newest stored one-to-one conversation with the person at [key]
+     * ([com.lightdecoder.imessage.IMessageAddress.key]), not a deleted one nor [except]; null
+     * without one. Not on the main thread.
+     */
+    private fun storedWith(key: String, except: String? = null): com.lightdecoder.archive.ConversationRow? =
+        runCatching { repo.conversations(null) }.getOrDefault(emptyList())
+            .filter { it.id != except && !it.isGroup && it.folderEnum != Folder.DELETED }
+            .filter { c ->
+                repo.participants(c.id).filter { !it.isMe }.singleOrNull()?.let { p ->
+                    listOf(p.number, p.formattedNumber).any { n -> n.isNotBlank() && com.lightdecoder.imessage.IMessageAddress.sameKey(com.lightdecoder.imessage.IMessageAddress.key(n), key) }
+                } == true
+            }
+            .maxByOrNull { it.lastMessageTs }
 
     /**
      * The phone will not give conversation [conversationId] (it answers with no conversation) and
@@ -1110,10 +1118,25 @@ class RelayManager private constructor(
         }
     }
 
-    /** Opens (or creates) the conversation with these numbers and returns its id. */
+    /**
+     * Opens (or creates) the conversation with these numbers and returns its id. For one person the
+     * phone gives none for (Google Messages can answer "success" with no conversation, for a chat it
+     * does have; or it cannot be reached), the one stored here with them opens.
+     */
     override suspend fun startConversation(numbers: List<String>, groupName: String?): String = withContext(Dispatchers.IO) {
         val since = gate.epoch()
-        val conversation = requireBridge().getOrCreateConversation(numbers, groupName?.trim()?.ifEmpty { null })
+        val conversation = try {
+            requireBridge().getOrCreateConversation(numbers, groupName?.trim()?.ifEmpty { null })
+        } catch (e: RelayException) {
+            val key = numbers.singleOrNull()?.let { com.lightdecoder.imessage.IMessageAddress.key(it) }
+            val stored = key?.let { storedWith(it) }
+            RelayLog.add(
+                app,
+                "The phone gave no conversation for a contact: ${e.code}" + detailOf(e) +
+                    if (stored != null) "; the one stored here was opened" else "; none is stored here",
+            )
+            return@withContext stored?.id ?: throw e
+        }
         gate.ifCurrent(since) { repo.upsertConversation(conversation) }
         conversation.id
     }

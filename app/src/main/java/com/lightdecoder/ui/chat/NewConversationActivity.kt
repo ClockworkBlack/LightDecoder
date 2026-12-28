@@ -20,7 +20,9 @@ import com.lightdecoder.chat.ChatBackend
 import com.lightdecoder.chat.ChatService
 import com.lightdecoder.databinding.ActivityNewConversationBinding
 import com.lightdecoder.databinding.DialogGroupNameBinding
+import com.lightdecoder.relay.RelayException
 import com.lightdecoder.relay.RelayIntents
+import com.lightdecoder.ui.relay.RelayErrors
 import com.lightdecoder.ui.relay.SignInWebData
 import com.lightdecoder.ui.relay.relayAttempt
 import kotlinx.coroutines.Dispatchers
@@ -264,7 +266,12 @@ class NewConversationActivity : AppCompatActivity() {
                     renderSelection()
                     Toast.makeText(
                         this@NewConversationActivity,
-                        ChatErrors.message(this@NewConversationActivity, manager.service, it),
+                        // Not "deleted": the phone was asked for a conversation and gave none.
+                        if (manager.service == ChatService.MESSAGES && RelayErrors.codeOf(it) == RelayException.NOT_FOUND) {
+                            getString(R.string.chat_start_no_conversation)
+                        } else {
+                            ChatErrors.message(this@NewConversationActivity, manager.service, it)
+                        },
                         Toast.LENGTH_LONG,
                     ).show()
                 }

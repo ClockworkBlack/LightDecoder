@@ -8,6 +8,21 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.17 (versionCode 102) - a tapped contact opens its conversation though the phone gives none
+
+The owner's report: tapping a contact says it is deleted or does not exist, while its thread opens
+and sends as normal. From the code (no problem report seen): the new-conversation screen asks
+`getOrCreateConversation`, which can come back SUCCESS with no conversation (see 0.5.73.9), and that
+`not_found` read "Google could not find that. It may have been deleted on your phone."
+
+- `RelayManager.startConversation`: for one person, when the phone gives none (or cannot be reached),
+  the newest stored one-to-one conversation with them opens (`storedWith`, shared with `relocate`).
+  Logged as "The phone gave no conversation for a contact: ...".
+- With none stored, the screen says to message them once in Google Messages
+  (`chat_start_no_conversation`), not that anything was deleted. Groups are not looked up here.
+- Test: ReplacedConversationTest `aContactThePhoneGivesNoConversationFor...`.
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 103**.
+
 ## 0.5.73.16 (versionCode 101) - iMessages can be edited and unsent for an hour
 
 The owner's wish: a longer time limit to edit and unsend, above all for what others send here.
