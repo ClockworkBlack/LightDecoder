@@ -19,13 +19,13 @@ Since then it has grown into a messaging app in its own right: iMessage and
 FaceTime with iPhones (see "iMessage and FaceTime" below), WhatsApp and Gmail
 tabs, Messenger and Discord tabs, and an encrypted backup of all chats.
 
-> Status (December 2026): the release in use is **0.5.73.17** (versionCode 102),
+> Status (December 2026): the release in use is **0.5.73.18** (versionCode 103),
 > on the 0.5.73.x hotfix line that this branch holds. A larger update, 0.5.74,
 > is built on a separate branch but is held back: it closes at start on a
 > Galaxy Z Fold 7 and is not released until that is found. `HANDOVER.md` has
 > every release, what each changed, and what has not been tried on a phone.
 >
-> Tests: 1,683 Robolectric unit tests for the app and 182 Go tests for the
+> Tests: 1,685 Robolectric unit tests for the app and 182 Go tests for the
 > bridges. Pairing with real phones and talking to Google's and Apple's real
 > servers are not covered by any automated test.
 
@@ -65,7 +65,7 @@ Verified against real iPhone sticker files and against synthetic files whose
 every pixel is known: still, opaque, transparent, animated (intra- and
 inter-coded) all decode correctly — through the native probe, through the JVM
 across the real JNI boundary (`tools/jni-smoke/`), and through the Android
-`Bitmap` path under Robolectric (`app/src/test/`: 16 decoder tests, out of 1,683
+`Bitmap` path under Robolectric (`app/src/test/`: 16 decoder tests, out of 1,685
 unit tests in all; the Go bridges have another 182 of their own).
 
 ## Automatic sticker inbox

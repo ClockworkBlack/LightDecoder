@@ -8,6 +8,21 @@ Branch: `ccr-b9245ae8-inefuw` (continues `ccr-b4eccc90-m97k4j`). No pull request
    had earlier chosen "build with a warning", then "pause on Discord", and has now asked for
    the web-view tab only, with no bridge). **Instagram: skipped** (ban risk, like Messenger).
 
+## 0.5.73.18 (versionCode 103) - an emoji in a contact's name shows
+
+The owner's report: an emoji in a contact's name does not show in chats and contacts. No screenshot
+seen; names are stored and shown as they come, and two gaps were found in the code:
+
+- `Avatars.initials` took letters only ("❤️" -> "?", "Mom ❤️" -> "M"): a name's first emoji shows now,
+  whole (`firstEmoji`), beside its first letter ("M❤️").
+- The phone's contacts were read only by the new-conversation screen, and an iMessage chat kept its
+  people's names from its last message. `RelayManager.refreshContacts` reads them after the link
+  comes up (with the pictures, 20 s, at most hourly), and after every read `DirectLink.refreshNames`
+  gives the iMessage chats' people the names they have now (`ArchiveRepository.renamePeople`).
+- `nameOf` takes the newest of several stored contacts with the number (old entries are never deleted).
+- Tests: ChatHelpersTest, TranscriptSyncTest (one each), ContactPhotosTest (extended).
+- Next full update from the 0.5.74 line: **0.5.76 / versionCode 104**.
+
 ## 0.5.73.17 (versionCode 102) - a tapped contact opens its conversation though the phone gives none
 
 The owner's report: tapping a contact says it is deleted or does not exist, while its thread opens

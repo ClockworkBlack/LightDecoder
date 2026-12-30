@@ -3341,12 +3341,32 @@ class DirectLink private constructor(
         val digits = address.filter { it.isDigit() }.takeLast(10)
         if (digits.length < 7) return address
         return try {
-            RelayManager.get(app).repo.contacts(digits).firstOrNull { c ->
+            // The newest: a contact the phone replaced leaves its old entry behind.
+            RelayManager.get(app).repo.contacts(digits).filter { c ->
                 IMessageAddress.same(c.phoneNumber, address) && (c.customAlias.isNotBlank() || c.displayName.isNotBlank())
-            }?.let { it.customAlias.ifBlank { it.displayName } } ?: address
+            }.maxByOrNull { it.updatedAt }?.let { it.customAlias.ifBlank { it.displayName } } ?: address
         } catch (e: RuntimeException) {
             address
         }
+    }
+
+    /**
+     * The phone's contacts were read again: the iMessage chats' people get the names they have now
+     * (one renamed since, an emoji added, say), which a chat otherwise keeps from when its last
+     * message came. Reads and writes the archive: not on the main thread.
+     */
+    fun refreshNames() {
+        val names = HashMap<String, String>()
+        for (c in repo.conversations(null, limit = MAX_RENAMED_CHATS)) {
+            for (p in repo.participants(c.id)) {
+                val address = p.number.ifBlank { p.id }
+                if (p.isMe || address.isBlank() || address in names) continue
+                // "" is not a name: whoever is no contact keeps the one they have.
+                names[address] = nameOf(address).takeIf { it != Handles.display(address) }.orEmpty()
+            }
+        }
+        val changed = repo.renamePeople(names.filterValues { it.isNotEmpty() })
+        if (changed > 0) IMessageLog.add(app, "Names from the phone's contacts changed in $changed iMessage chat(s)")
     }
 
     /** What the iMessage apps' host ([com.lightdecoder.imessage.madrid.MadridHost]) hears of the archive's iMessages. */
@@ -3460,6 +3480,9 @@ class DirectLink private constructor(
         /** Whether [row] can take a tapback: a message (not a row of the conversation's own) Apple knows by its GUID. */
         internal fun reactable(row: MessageRow): Boolean =
             DirectArchive.isImessage(row.id) && !row.isLocal && row.direction != "system" && !SendLater.pending(row, System.currentTimeMillis())
+
+        /** [refreshNames] looks at this many chats at most. */
+        private const val MAX_RENAMED_CHATS = 5_000
 
         /** At most this much of a message's text goes with a tapback (for the other side's notification). */
         private const val TAPBACK_TEXT_MAX = 100

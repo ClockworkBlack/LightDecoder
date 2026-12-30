@@ -1004,12 +1004,38 @@ class RelayManager private constructor(
                 val since = gate.epoch()
                 val contacts = requireBridge().listContacts()
                 gate.ifCurrent(since) { repo.upsertContacts(contacts) }
+                contactsReadAt = android.os.SystemClock.elapsedRealtime()
+                refreshIMessageNames()
             } catch (e: RelayException) {
                 if (repo.contacts().isEmpty()) throw e
                 fromPhone = false
             }
         }
         ContactsResult(repo.contacts(), fromPhone)
+    }
+
+    /** When the phone's contacts were last read, by the clock since the phone started; 0: not yet. */
+    @Volatile
+    private var contactsReadAt = 0L
+
+    /** The iMessage chats' people get the contacts' names ([com.lightdecoder.imessage.direct.DirectLink.refreshNames]). */
+    private fun refreshIMessageNames() {
+        if (!com.lightdecoder.imessage.IMessagePrefs.enabled(app)) return
+        // On its own: the screen that asked for the contacts does not wait for it.
+        scope.launch {
+            runCatching { com.lightdecoder.imessage.direct.DirectLink.get(app).refreshNames() }
+                .onFailure { RelayLog.add(app, "iMessage names not refreshed: ${it.javaClass.simpleName}") }
+        }
+    }
+
+    /**
+     * The phone's contacts read again after the link came up, at most every [CONTACTS_REFRESH_MS],
+     * so that a changed name (an emoji added) shows without opening the new-conversation screen.
+     */
+    private suspend fun refreshContacts() {
+        val at = contactsReadAt
+        if (at != 0L && android.os.SystemClock.elapsedRealtime() - at < CONTACTS_REFRESH_MS) return
+        contacts(refresh = true)
     }
 
     /**
@@ -1596,6 +1622,7 @@ class RelayManager private constructor(
         runCatching { com.lightdecoder.reactions.ReactionTimes.get(app).clear(service) }
         runCatching { com.lightdecoder.reactions.ReadTimes.get(app).clear(service) }
         runCatching { ContactPhotos.get(app).clear() }
+        contactsReadAt = 0L
         com.lightdecoder.chat.ShareShortcuts.removeAll(app, service)
         RelayPrefs.setArchiveOwner(app, "", "")
         RelayPrefs.setUnconfirmedSends(app, emptyMap())
@@ -2072,6 +2099,11 @@ class RelayManager private constructor(
             delay(timing.contactPhotosDelayMs)
             pager.withLock {
                 try {
+                    try {
+                        refreshContacts()
+                    } catch (e: RelayException) {
+                        RelayLog.add(app, "Contacts not read: ${e.code}")
+                    }
                     fetchContactPhotos(conversations)
                 } catch (e: CancellationException) {
                     throw e
@@ -2815,6 +2847,7 @@ class RelayManager private constructor(
         /** At most this many people's pictures are asked for per connection, this many per call. */
         private const val MAX_CONTACT_PHOTOS = 100
         private const val CONTACT_PHOTOS_BATCH = 20
+        private const val CONTACTS_REFRESH_MS = 60 * 60 * 1000L
         private const val EVENT_DRAIN_TIMEOUT_S = 10L
         private const val STALE_MESSAGE_MS = 24 * 60 * 60 * 1000L
 

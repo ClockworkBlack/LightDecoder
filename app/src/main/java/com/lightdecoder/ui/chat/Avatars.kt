@@ -93,9 +93,19 @@ object Avatars {
 
     /**
      * Up to two letters: the first letter of the first and of the last word.
-     * A name that is a phone number gets "#", a blank one "?".
+     * A name with an emoji shows its first one, beside the first letter if there is one, in the
+     * name's order ("Mom ❤️" -> "M❤️"). A name that is a phone number gets "#", a blank one "?".
      */
     fun initials(name: String): String {
+        firstEmoji(name)?.let { emoji ->
+            val rest = name.removeRange(emoji).trim()
+            val shown = name.substring(emoji)
+            val letterAt = name.indices.firstOrNull { it !in emoji && Character.isLetter(name.codePointAt(it)) } ?: return shown
+            // A number with an emoji after it stays a number's.
+            if (rest.first() == '+' || rest.first() == '(') return shown
+            val letter = String(Character.toChars(name.codePointAt(letterAt))).uppercase()
+            return if (letterAt < emoji.first) letter + shown else shown + letter
+        }
         val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (words.isEmpty()) return "?"
         val first = words.first()
@@ -109,6 +119,50 @@ object Avatars {
         if (!Character.isLetter(lastCp)) return a
         return a + String(Character.toChars(lastCp)).uppercase()
     }
+
+    /**
+     * Where the first emoji of [text] is, whole: with its skin tone, the people joined to it, both
+     * letters of a flag. Null without one. (By hand: Android 8's own text breaking splits newer ones.)
+     */
+    internal fun firstEmoji(text: String): IntRange? {
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val next = i + Character.charCount(cp)
+            if (!isEmoji(cp) && !(next < text.length && text[next] == EMOJI_STYLE)) {
+                i = next
+                continue
+            }
+            var end = next
+            if (isRegional(cp)) {
+                if (end < text.length && isRegional(text.codePointAt(end))) end += 2
+                return i until end
+            }
+            while (end < text.length) {
+                val c = text.codePointAt(end)
+                val after = end + Character.charCount(c)
+                end = when {
+                    c == EMOJI_STYLE.code || c == KEYCAP || c in SKIN_TONES || c in TAGS -> after
+                    c == JOINER && after < text.length -> after + Character.charCount(text.codePointAt(after))
+                    else -> return i until end
+                }
+            }
+            return i until end
+        }
+        return null
+    }
+
+    private fun isRegional(cp: Int): Boolean = cp in 0x1F1E6..0x1F1FF
+
+    /** The blocks whose characters show as emoji (hearts, stars, faces, animals, flags, ...). */
+    private fun isEmoji(cp: Int): Boolean =
+        cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF || cp in 0x2B00..0x2BFF || cp in 0x2300..0x23FF
+
+    private const val EMOJI_STYLE = '\uFE0F'
+    private const val JOINER = 0x200D
+    private const val KEYCAP = 0x20E3
+    private val SKIN_TONES = 0x1F3FB..0x1F3FF
+    private val TAGS = 0xE0020..0xE007F
 
     /** The phone's colour ("#RRGGBB") when it gave a usable one, else a stable pick for [key]. */
     fun colorFor(key: String, phoneColor: String): Int {

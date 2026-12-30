@@ -105,9 +105,12 @@ class ContactPhotosTest {
             participants = listOf(ParticipantDto(id = "me", isMe = true), ParticipantDto(id = "p8", name = "Bob", number = "+15551234567")),
         )
         fake.thumbnails["p9"] = jpeg(Color.GREEN)
+        fake.contacts += ContactDto(id = "p9", name = "Ana 🌸", number = "+5511987654321")
         fake.goOnline()
         env.eventually(manager, what = "Ana's picture") { ContactPhotos.get(env.context).forAddress("+55 11 98765-4321") != null }
         assertEquals(setOf("p9", "p8"), fake.thumbnailsAsked.flatten().toSet())
+        // The phone's contacts were read again too, for names changed since.
+        assertEquals(listOf("Ana 🌸"), env.repo.contacts().map { it.displayName })
         assertNull(ContactPhotos.get(env.context).forAddress("+15551234567"))
         // The conversation list and the thread show it: in Messages, and in the person's iMessage chat.
         assertEquals(

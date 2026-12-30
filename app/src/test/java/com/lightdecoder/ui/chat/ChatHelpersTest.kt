@@ -101,6 +101,22 @@ class ChatHelpersTest {
     }
 
     @Test
+    fun anEmojiInANameShowsInItsAvatar() {
+        assertEquals("M❤️", Avatars.initials("Mom ❤️"))
+        assertEquals("M❤️", Avatars.initials("mom❤️"))
+        assertEquals("🌟S", Avatars.initials("🌟 Sam Lee"))
+        assertEquals("🐶", Avatars.initials(" 🐶 "))
+        assertEquals("only the first", "J🎸", Avatars.initials("Jo 🎸🎶"))
+        // Whole ones: a skin tone, people joined into one, a flag, a keycap.
+        assertEquals("A👍🏽", Avatars.initials("Al 👍🏽"))
+        assertEquals("👨‍👩‍👧F", Avatars.initials("👨‍👩‍👧 Family"))
+        assertEquals("N🇲🇽", Avatars.initials("Nico 🇲🇽🇺🇸"))
+        assertEquals("1️⃣", Avatars.initials("1️⃣"))
+        // No emoji: as before.
+        assertEquals("?", Avatars.initials("..."))
+    }
+
+    @Test
     fun colorsAreStableAndReadable() {
         assertEquals(0xFF112233.toInt(), Avatars.colorFor("any", "#112233"))
         assertEquals(Avatars.colorFor("conv-1", ""), Avatars.colorFor("conv-1", "not a colour"))

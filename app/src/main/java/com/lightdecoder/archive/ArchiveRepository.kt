@@ -1003,6 +1003,48 @@ class ArchiveRepository private constructor(
         b.changed(Kind.CONVERSATIONS, dto.id)
     }
 
+    /**
+     * People whose contact name changed: [names] (a participant's number, or their id without one
+     * -> the name they have now) goes to them in every conversation, to a one-to-one conversation
+     * named after them, to a group named after its members, and to their messages. Whoever is not
+     * in [names] keeps their name. Returns how many conversations changed.
+     */
+    fun renamePeople(names: Map<String, String>): Int = write { b ->
+        if (names.isEmpty()) return@write 0
+        var changed = 0
+        val ids = query(b.db, "SELECT conversation_id, name, is_group FROM conversations", emptyArray()) {
+            Triple(it.getString(0).orEmpty(), it.getString(1).orEmpty(), it.getInt(2) != 0)
+        }
+        for ((id, title, isGroup) in ids) {
+            val people = query(b.db, "SELECT * FROM participants WHERE conversation_id = ? ORDER BY rowid", arrayOf(id)) { it.toParticipant() }.filter { !it.isMe }
+            fun now(p: ParticipantRow) = names[p.number.ifBlank { p.id }]?.takeIf { it.isNotBlank() } ?: p.name
+            val renamed = people.filter { now(it) != it.name }
+            if (renamed.isEmpty()) continue
+            for (p in renamed) {
+                val name = now(p)
+                b.db.update("participants", ContentValues().apply { put("name", name) }, "conversation_id = ? AND participant_id = ?", arrayOf(id, p.id))
+                if (p.name.isBlank()) continue
+                b.db.update(
+                    "messages", ContentValues().apply { put("sender_name", name) },
+                    "conversation_id = ? AND is_outgoing = 0 AND sender_name = ?" +
+                        // In a group two people can have the same name: only this one's messages.
+                        if (isGroup) " AND sender_id IN (?, ?, ?)" else "",
+                    if (isGroup) arrayOf(id, p.name, p.id, "tel:" + p.id, "mailto:" + p.id) else arrayOf(id, p.name),
+                )
+                b.db.update("conversations", ContentValues().apply { put("snippet_sender", name) }, "conversation_id = ? AND snippet_sender = ?", arrayOf(id, p.name))
+            }
+            val before = if (isGroup) people.joinToString(", ") { it.name } else people.singleOrNull()?.name
+            if (title.isNotEmpty() && title == before) {
+                val after = if (isGroup) people.joinToString(", ") { now(it) } else now(people.single())
+                b.db.update("conversations", ContentValues().apply { put("name", after) }, "conversation_id = ?", arrayOf(id))
+            }
+            changed++
+            b.changed(Kind.CONVERSATIONS, id)
+            b.changed(Kind.MESSAGES, id)
+        }
+        changed
+    }
+
     /** The one-to-one conversation whose other person is participant [participantId], if exactly one is stored. */
     fun oneToOneWith(participantId: String): String? {
         if (participantId.isEmpty()) return null

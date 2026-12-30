@@ -367,6 +367,38 @@ class TranscriptSyncTest {
         }
     }
 
+    @Test
+    fun aContactsNewNameReachesTheirStoredChats() {
+        context.deleteDatabase(MESSAGES_DB)
+        val messagesDb = ArchiveDb(context, MESSAGES_DB)
+        try {
+            val messages = ArchiveRepository.forTesting(messagesDb, ChatService.MESSAGES)
+            ArchiveRepository.installForTesting(messages)
+            com.lightdecoder.relay.RelayManager.installForTesting(context, messages, com.lightdecoder.relay.RelayManager.Timing())
+            messages.upsertContacts(listOf(ContactDto(id = "c1", name = "Alice", number = "+15551234567")))
+            fromAlice("N1", "hi")
+            link.apply(map(inst("N2", alice, text("hi all"), participants = listOf(me, alice, carol), groupGuid = "GRP-N")))
+            val chat = repo.message("imsg:N1")!!.conversationId
+            assertEquals("Alice", repo.message("imsg:N1")!!.senderName)
+            val carolBefore = repo.participants("imsg:group:GRP-N").map { it.name }.last { it.isNotEmpty() && it != "Alice" }
+            // An emoji added on the phone.
+            messages.upsertContacts(listOf(ContactDto(id = "c1", name = "Alice 🌸", number = "+15551234567")))
+            link.refreshNames()
+            assertEquals("Alice 🌸", repo.participants(chat).single { !it.isMe }.name)
+            assertEquals("Alice 🌸", repo.message("imsg:N1")!!.senderName)
+            assertEquals("hi", repo.message("imsg:N1")!!.text)
+            assertEquals("Alice 🌸", repo.message("imsg:N2")!!.senderName)
+            val group = repo.participants("imsg:group:GRP-N").filter { !it.isMe }.map { it.name }
+            assertEquals(setOf("Alice 🌸", carolBefore), group.toSet())
+            assertEquals("a group named after its members", group.joinToString(", "), repo.conversation("imsg:group:GRP-N")!!.name)
+            // Nothing changed: nothing is written.
+            assertEquals(0, repo.renamePeople(mapOf("+15551234567" to "Alice 🌸")))
+        } finally {
+            com.lightdecoder.relay.RelayManager.resetForTesting()
+            messagesDb.close()
+        }
+    }
+
     // --- an edited message of which a part was unsent ---------------------------------------------------
 
     @Test
